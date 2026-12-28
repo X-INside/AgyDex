@@ -5,16 +5,16 @@
 <h1 align="center">AgyDex</h1>
 
 <p align="center">
-  Bring Antigravity and Codex CLI together in one project.
+  Delegate tasks from Antigravity through your local Codex CLI.
 </p>
 
 <p align="center">
   <a href="https://github.com/X-INside/AgyDex/releases/latest/download/AgyDex.zip">Download AgyDex.zip</a> · English · <a href="README.zh-CN.md">简体中文</a> · <a href="LICENSE">MIT</a>
 </p>
 
-**Why have Gemini direct GPT?** Gemini is good at talking through a rough idea, explaining trade-offs, and turning it into tasks with clear acceptance criteria. GPT in Codex excels at sustained implementation work, editing across files, running tests, and fixing failures as they surface. You agree on the goal with Gemini and have it independently check the result against your original requirements, without writing tickets or supervising every step.
+**Why have Gemini direct GPT?** With Gemini selected as the main model in Antigravity, you can talk through requirements, weigh trade-offs, and agree on acceptance criteria. GPT is well suited to complex implementation work with a clear goal, especially changes that span files and require repeated testing and debugging. Gemini can then review the results independently against the original requirements.
 
-**AgyDex** lets Gemini delegate tasks to your local Codex CLI and specify what to bring back. Both agents share project files but keep separate conversations. When GPT investigates 10,000 lines of logs, Gemini can ask for just the root cause and a command to reproduce the failure. That saves quota in the main session and keeps earlier decisions in context.
+**AgyDex is a plugin that connects Antigravity to Codex CLI.** When the main model delegates a task through `codex_exec`, AgyDex starts your local Codex CLI to run the task with GPT and returns the result. Both sessions share project files but keep separate conversations. For example, the main model can request just the root cause and a reproduction command from 10,000 lines of logs, saving context and quota in the main session.
 
 ## Install on Windows
 
@@ -66,7 +66,7 @@ In an enabled project with a test suite, try this request.
 
 > /delegate-codex Run the test suite. If anything fails, isolate the first failure and give me the smallest reproduction command. Leave the files unchanged.
 
-You can also ask Antigravity in natural language. Its only model-facing tool from this plugin is [`codex_exec`](src/server.mjs). A call looks like this.
+You can also describe the task in plain language. AgyDex exposes one delegation tool, [`codex_exec`](src/server.mjs), to the model selected in Antigravity. A call looks like this.
 
 ```json
 {
@@ -79,7 +79,7 @@ The plugin passes `prompt` through standard input without adding instructions or
 
 ## What runs
 
-The optional `model` argument is fixed to `gpt-6.3-astra`. The caller chooses `xhigh` or `max`. AgyDex fills in both values in the default command template.
+AgyDex leaves the choice of model in Antigravity up to you. The optional `model` argument applies only to the model invoked by Codex CLI and is currently fixed to `gpt-6.3-astra`. The main model requests `xhigh` or `max` based on task difficulty. AgyDex fills in the model and effective effort in the command template.
 
 ```text
 codex exec --model {model} --effort {effort} --no-read-memories --disable apps --disable plugins --ephemeral --skip-git-repo-check
@@ -99,7 +99,7 @@ codex exec --model {model} --effort {effort} --no-read-memories --disable apps -
 | 调用设置 | Edit the tool description and command template for all projects. Restore either default independently. |
 | 运行策略 | Check CLI version, login status, model, and reasoning rules. |
 
-The tool description guides Antigravity. It is never prepended to the Codex prompt. The [command editor](src/settings.mjs) takes one `codex exec` command with exactly one `--model {model}` and one `--effort {effort}`. Arguments are passed directly without a shell. Changes apply to subsequent calls.
+The tool description helps the main model decide when to delegate. AgyDex never adds it to the prompt sent to Codex CLI. The [command editor](src/settings.mjs) takes one `codex exec` command with exactly one `--model {model}` and one `--effort {effort}`. Arguments are passed directly without a shell. Changes apply to subsequent calls.
 
 Credits are estimates for matching Codex threads. A dash means no estimate was available, which can happen for ephemeral sessions. The plugin does not infer its own cost from changes in account quota.
 
@@ -116,7 +116,7 @@ node $bridge doctor .
 | --- | --- |
 | Project missing or disabled | Open a local folder as an Antigravity project, refresh 项目权限, and check the exact folder. Changing the project's folders resets the switch. |
 | `connection closed` after an update | Let active tasks finish, then fully exit and restart Antigravity to reconnect MCP. |
-| CLI not found | Check that Antigravity can find Codex. You can set `codexPath` to the absolute executable path in `~/.gemini/config/codex-bridge.json`. |
+| CLI not found | Check that Antigravity can find Codex CLI. You can set `codexPath` to the absolute executable path in `~/.gemini/config/codex-bridge.json`. |
 | Old tool description | Start a fresh conversation or reload the plugin to refresh cached tools. |
 | Missing flag or unsupported model | Check `codex exec --help` and model access. AgyDex never retries with a weaker model. |
 

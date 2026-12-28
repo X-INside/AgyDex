@@ -5,16 +5,16 @@
 <h1 align="center">AgyDex</h1>
 
 <p align="center">
-  让 Antigravity 和 Codex CLI 在同一个项目里协作。
+  在 Antigravity 主会话中，通过本机 Codex CLI 委派任务。
 </p>
 
 <p align="center">
   <a href="https://github.com/X-INside/AgyDex/releases/latest/download/AgyDex.zip">下载 AgyDex.zip</a> · <a href="README.md">English</a> · 简体中文 · <a href="LICENSE">MIT</a>
 </p>
 
-**为什么让 Gemini 指挥 GPT？** Gemini 擅长把模糊的想法聊清楚，讲明白不同方案的取舍，再把需求拆成可验收的任务。Codex 里的 GPT 擅长持续推进复杂的实现工作，能跨文件改代码、跑测试、根据报错反复修正。你只需和 Gemini 商量好目标，再让它对照原始需求独立验收，省去自己拆工单、盯进度的麻烦。
+**为什么让 Gemini 指挥 GPT？** 在 Antigravity 里选用 Gemini 作为主会话模型时，你可以跟它聊清需求、权衡方案、定好验收标准。GPT 擅长按明确的目标推进复杂实现，尤其是需要跨文件修改、反复测试和排错的任务。最后由 Gemini 对照最初的需求独立审阅结果。
 
-**AgyDex** 让 Gemini 直接调用本机 Codex CLI，交代任务并指定要带回的结果。两边共享项目文件，对话上下文彼此独立。比如，排查上万行日志时，Gemini 可以让 GPT 只返回根因和复现命令，既节省主会话额度，也给后续决策留足上下文。
+**AgyDex 是连接 Antigravity 和 Codex CLI 的插件。** 主会话模型通过 `codex_exec` 委派任务，AgyDex 启动本机 Codex CLI，调用 GPT 执行并把结果带回。两边共享项目文件，对话上下文彼此独立。排查上万行日志时，主会话可以只要求返回根因和复现命令，节省上下文和额度。
 
 ## Windows 快速安装
 
@@ -66,7 +66,7 @@ Expand-Archive -LiteralPath .\AgyDex.zip -DestinationPath "$HOME\.gemini\config\
 
 > /delegate-codex 运行测试。如果有失败，定位第一处错误并给我最小复现命令。不要修改文件。
 
-也可以直接用自然语言说明任务。插件只向 Antigravity 模型提供一个委派工具 [`codex_exec`](src/server.mjs)。下面是一次调用示例。
+也可以直接用自然语言说明任务。AgyDex 向 Antigravity 主会话中选用的模型提供一个委派工具 [`codex_exec`](src/server.mjs)。下面是一次调用示例。
 
 ```json
 {
@@ -79,7 +79,7 @@ Expand-Archive -LiteralPath .\AgyDex.zip -DestinationPath "$HOME\.gemini\config\
 
 ## 实际执行方式
 
-可选的 `model` 参数固定为 `gpt-6.3-astra`。调用方根据任务难度选择 `xhigh` 或 `max`。插件将模型和实际生效的档位填入默认命令模板。
+AgyDex 不限定 Antigravity 主会话使用哪个模型。可选参数 `model` 只指定 Codex CLI 调用的模型，当前固定为 `gpt-6.3-astra`。主会话模型根据任务难度选择 `xhigh` 或 `max`。插件将模型和实际生效的档位填入默认命令模板。
 
 ```text
 codex exec --model {model} --effort {effort} --no-read-memories --disable apps --disable plugins --ephemeral --skip-git-repo-check
@@ -99,7 +99,7 @@ codex exec --model {model} --effort {effort} --no-read-memories --disable apps -
 | 调用设置 | 编辑工具描述和命令模板，应用到本机所有项目。两项可分别恢复默认。 |
 | 运行策略 | 查看 CLI 版本、登录状态、模型及档位规则。 |
 
-工具描述供 Antigravity 判断何时委派，不会附加到 Codex 提示词中。[命令编辑器](src/settings.mjs)接受一条 `codex exec` 命令，必须保留 `--model {model}` 和 `--effort {effort}` 各一次。参数直接传给程序，不经过 Shell。保存后，下一次任务使用新命令。
+工具描述帮助主会话模型判断何时委派，不会附加到传给 Codex CLI 的提示词中。[命令编辑器](src/settings.mjs)接受一条 `codex exec` 命令，必须保留 `--model {model}` 和 `--effort {effort}` 各一次。参数直接传给程序，不经过 Shell。保存后，下一次任务使用新命令。
 
 Credits 来自 Codex 对相应线程的估算。临时会话有时拿不到明细，此时显示「—」。插件不会根据账号额度的变化推算某次调用的费用。
 
@@ -116,7 +116,7 @@ node $bridge doctor .
 | --- | --- |
 | 找不到项目或开关关闭 | 在 Antigravity 中打开本地项目，刷新「项目权限」并核对路径。更换项目目录后开关会重置。 |
 | 升级后出现 `connection closed` | 等正在运行的任务结束，完全退出并重新启动 Antigravity，以重建 MCP 连接。 |
-| 找不到 Codex CLI | 检查 Antigravity 能否找到 Codex。也可在 `~/.gemini/config/codex-bridge.json` 中将 `codexPath` 设为可执行文件的绝对路径。 |
+| 找不到 Codex CLI | 检查 Antigravity 能否找到 Codex CLI。也可在 `~/.gemini/config/codex-bridge.json` 中将 `codexPath` 设为可执行文件的绝对路径。 |
 | 对话仍显示旧工具描述 | 新建对话或重新加载插件，刷新宿主缓存。 |
 | CLI 缺少参数或账号不支持模型 | 运行 `codex exec --help` 并核对模型访问权限。插件不会自动换用较弱的模型重试。 |
 
