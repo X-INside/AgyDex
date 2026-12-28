@@ -12,9 +12,11 @@
   <a href="https://github.com/X-INside/AgyDex/releases/latest/download/AgyDex.zip">下载 AgyDex.zip</a> · <a href="README.md">English</a> · 简体中文 · <a href="LICENSE">MIT</a>
 </p>
 
-**为什么让 Gemini 指挥 GPT？** 在 Antigravity 里选用 Gemini 作为主会话模型时，你可以跟它聊清需求、权衡方案、定好验收标准。GPT 擅长按明确的目标推进复杂实现，尤其是需要跨文件修改、反复测试和排错的任务。最后由 Gemini 对照最初的需求独立审阅结果。
+**Antigravity 里的 Gemini** 擅长把模糊的想法聊清楚，讲明白不同方案的取舍，再把需求拆成可验收的任务。**Codex CLI 里的 GPT** 擅长持续推进复杂的实现工作，能跨文件改代码、跑测试、根据报错反复修正。**AgyDex** 帮你结合并放大两者的优势。
 
-**AgyDex 是连接 Antigravity 和 Codex CLI 的插件。** 主会话模型通过 `codex_exec` 委派任务，AgyDex 启动本机 Codex CLI，调用 GPT 执行并把结果带回。两边共享项目文件，对话上下文彼此独立。排查上万行日志时，主会话可以只要求返回根因和复现命令，节省上下文和额度。
+**AgyDex 是帮助 Antigravity 调用 Codex CLI 的插件。** 主会话模型通过 `codex_exec` 委派任务，AgyDex 启动本机 Codex CLI，由 GPT 执行任务，再把结果带回主会话。两边共享项目文件，对话上下文彼此独立。
+
+AgyDex 通过默认的工具描述告诉 Gemini，遇到大规模代码实现、反复调试，或是要从海量日志里排查问题、核验结果时，可以直接把这些脏活交给 GPT。主会话可以只要求返回关键结果，避免大量中间输出撑满上下文，节省主会话额度。**把宝贵的上下文留给顶层算法设计、契约制定、对代码和结果的独立审阅，以及关键决策。**
 
 ## Windows 快速安装
 

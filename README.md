@@ -12,9 +12,11 @@
   <a href="https://github.com/X-INside/AgyDex/releases/latest/download/AgyDex.zip">Download AgyDex.zip</a> · English · <a href="README.zh-CN.md">简体中文</a> · <a href="LICENSE">MIT</a>
 </p>
 
-**Why have Gemini direct GPT?** With Gemini selected as the main model in Antigravity, you can talk through requirements, weigh trade-offs, and agree on acceptance criteria. GPT is well suited to complex implementation work with a clear goal, especially changes that span files and require repeated testing and debugging. Gemini can then review the results independently against the original requirements.
+**Gemini in Antigravity** is good at talking through a rough idea, explaining trade-offs, and turning requirements into tasks with clear acceptance criteria. **GPT in Codex CLI** excels at sustained implementation work, editing across files, running tests, and fixing failures as they surface. **AgyDex** brings those strengths together.
 
-**AgyDex is a plugin that connects Antigravity to Codex CLI.** When the main model delegates a task through `codex_exec`, AgyDex starts your local Codex CLI to run the task with GPT and returns the result. Both sessions share project files but keep separate conversations. For example, the main model can request just the root cause and a reproduction command from 10,000 lines of logs, saving context and quota in the main session.
+**AgyDex is a plugin that lets Antigravity call Codex CLI.** When the main model delegates a task through `codex_exec`, AgyDex launches your local Codex CLI to run the task with GPT and brings the result back to the main conversation. The two sessions share project files and keep separate conversation histories.
+
+The default tool description tells Gemini when to hand the heavy lifting to GPT, from large implementation tasks and repeated debugging to tracking down failures and verifying results in noisy logs. Asking for only the key findings saves quota and keeps intermediate output from filling the main context window. **Keep that context for high-level algorithm design, defining contracts, independently reviewing code and results, and making key decisions.**
 
 ## Install on Windows
 
