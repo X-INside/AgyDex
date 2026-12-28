@@ -1,7 +1,7 @@
 import {App,applyDocumentTheme,applyHostStyleVariables} from '@modelcontextprotocol/ext-apps';
 import {version} from '../plugin.json';
 
-const app=new App({name:'AgyShuttle',version},{});
+const app=new App({name:'AgyDex',version},{});
 const $=id=>document.getElementById(id);
 const put=(id,text)=>$(id).textContent=text;
 const esc=s=>String(s).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;');
@@ -297,4 +297,4 @@ function theme(ctx) {
 }
 app.onhostcontextchanged=theme;
 app.ontoolresult=()=>{};
-app.connect().then(()=>{theme(app.getHostContext());return refresh();}).catch(()=>warning('无法连接 Antigravity，请重新打开 AgyShuttle。'));
+app.connect().then(()=>{theme(app.getHostContext());return refresh();}).catch(()=>warning('无法连接 Antigravity，请重新打开 AgyDex。'));

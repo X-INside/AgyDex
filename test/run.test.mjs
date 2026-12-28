@@ -36,7 +36,7 @@ test('fixed model, valid effort required and no fallback to a weaker value', asy
   await assert.rejects(runTask({...params,model:'gpt-6.2-astra'}),/Only gpt-6.3-astra/);
   const file=path.join(root,'weaker.json');
   fs.writeFileSync(file,'{"model":"gpt-6.2-sol"}');
-  assert.throws(()=>readConfig(file),/Invalid AgyShuttle policy/);
+  assert.throws(()=>readConfig(file),/Invalid AgyDex policy/);
 });
 
 test('execution and retry share a floor, including failed and cancelled turns', async () => {

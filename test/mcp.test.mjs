@@ -9,6 +9,7 @@ import {StdioClientTransport} from '@modelcontextprotocol/sdk/client/stdio.js';
 import {ListRootsRequestSchema} from '@modelcontextprotocol/sdk/types.js';
 
 const plugin = fileURLToPath(new URL('../', import.meta.url));
+const metadata = JSON.parse(fs.readFileSync(path.join(plugin,'plugin.json'),'utf8'));
 const mcp = JSON.parse(fs.readFileSync(path.join(plugin,'mcp_config.json'))).mcpServers.bridge;
 
 test('built plugin negotiates stdio, advertises tools and rejects extra flags, wrong projects and disabled calls', async () => {
@@ -34,12 +35,13 @@ test('built plugin negotiates stdio, advertises tools and rejects extra flags, w
     assert.equal(meta['com.google.antigravity/ui'].entrypoints[0].type,'global');
     assert.deepEqual(tools.find(t=>t.name==='codex_bridge_stats')._meta.ui.visibility,['app']);
     const {contents}=await client.readResource({uri:meta.ui.resourceUri});
-    assert.equal(meta['com.google.antigravity/ui'].entrypoints[0].title,'AgyShuttle');
-    assert.ok(contents[0].text.includes('<h1>AgyShuttle</h1>'));
+    assert.equal(meta['com.google.antigravity/ui'].entrypoints[0].title,'AgyDex');
+    assert.ok(contents[0].text.includes('<h1>AgyDex</h1>'));
     assert.equal(contents[0].mimeType,'text/html;profile=mcp-app');
     assert.ok(contents[0].text.includes('账号剩余额度'));
     const open=await client.callTool({name:'open_codex_bridge',arguments:{}});
-    assert.deepEqual(open.structuredContent,{version:'0.6.2'});
+    assert.equal(metadata.displayName,'AgyDex');
+    assert.deepEqual(open.structuredContent,{version:metadata.version});
     const stats=await client.callTool({name:'codex_bridge_stats',arguments:{view:'history'}});
     assert.deepEqual(stats.structuredContent,{rows:[],skipped:0});
     assert.deepEqual(tools.filter(t=>t._meta?.ui?.visibility?.[0]!=='app').map(t=>t.name),['codex_exec']);

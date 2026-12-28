@@ -49,7 +49,7 @@ async function doctor(args,local=false) {
 }
 
 server.registerTool('codex_doctor', {
-  title: 'Check AgyShuttle',
+  title: 'Check AgyDex',
   description: 'Check CLI, login, workspace permissions, host session detection and the minimum reasoning effort. No inference.',
   inputSchema: z.object(hostFields).strict(),
   _meta:{ui:{visibility:['app']}},
@@ -75,7 +75,7 @@ async function main() {
   const [op, dir] = process.argv.slice(2);
   if (op === 'hook') return runHook();
   if (op) {
-    if(op!=='doctor') throw Error('请在 Antigravity → AgyShuttle → 项目权限 中设置是否允许调用 Codex CLI。');
+    if(op!=='doctor') throw Error('请在 Antigravity → AgyDex → 项目权限 中设置是否允许调用 Codex CLI。');
     const value=await doctor({project:path.resolve(dir||'.')},true);
     console.log(JSON.stringify(value, null, 2));
     return;

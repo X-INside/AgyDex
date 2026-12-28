@@ -2,56 +2,43 @@
   <img src="assets/logo.svg" width="72" height="72" alt="">
 </p>
 
-<h1 align="center">AgyShuttle</h1>
+<h1 align="center">AgyDex</h1>
 
 <p align="center">
   在 Antigravity 中把任务交给本机 Codex CLI，在独立上下文中执行，再把结果带回主会话。
 </p>
 
 <p align="center">
-  <a href="README.md">English</a> · 简体中文 · <a href="LICENSE">MIT</a>
+  <a href="https://github.com/X-INside/AgyDex/releases/latest/download/AgyDex.zip">下载 AgyDex.zip</a> · <a href="README.md">English</a> · 简体中文 · <a href="LICENSE">MIT</a>
 </p>
 
-一次测试失败可能产生上万行日志，主会话真正需要的往往只有第一处错误、根因和复现命令。AgyShuttle 让 Antigravity 把排查过程交给 Codex，再拿着结果做判断。
+一次测试失败可能产生上万行日志，主会话真正需要的往往只有第一处错误、根因和复现命令。AgyDex 让 Antigravity 把排查过程交给 Codex，再拿着结果做判断。
 
 两个模型**各自维护对话上下文，共用同一份项目文件**。主会话可以专注于算法设计、任务约定、独立审阅和关键决策，把大规模代码实现、数据处理、训练和评测交给 Codex。具体怎么做、返回什么，由调用方决定。
 
-## 从源码安装
+## Windows 快速安装
 
-以下步骤适用于 Windows PowerShell。请先准备支持插件的 Antigravity、Git、Node.js 22 或更高版本、npm，以及已登录的 Codex CLI。当前版本需要账号能使用 `gpt-6.3-astra` 及其 `xhigh`、`max` 推理档位。
+首次安装和升级都可以直接下载 **[AgyDex.zip](https://github.com/X-INside/AgyDex/releases/latest/download/AgyDex.zip)**，无需 Git 或 npm 构建。GitHub 自动生成的 Source code 压缩包需要自行编译。
 
-### 1. 构建并测试
+请先准备支持插件的 Antigravity、可从 `PATH` 找到的 Node.js 22 或更高版本，以及已登录的 Codex CLI。账号需支持 `gpt-6.3-astra` 的 `xhigh` 和 `max` 推理档位。
 
-```powershell
-git clone https://github.com/X-INside/AgyShuttle.git
-Set-Location AgyShuttle
-npm.cmd ci --ignore-scripts
-npm.cmd run build
-npm.cmd test
-```
+1. 等正在执行的委派任务结束后退出 Antigravity。如果手动修改过插件目录里的文件，请先备份。
+2. 把 **AgyDex.zip** 解压到 `%USERPROFILE%\.gemini\config\plugins\`。压缩包内已有 `codex-bridge` 文件夹，升级时覆盖同名文件即可。
+3. 启动 Antigravity，在侧栏打开 **AgyDex → 项目权限**，开启目标项目。新项目默认关闭。关闭开关会阻止新任务，已运行的任务可以继续完成。
 
-构建会生成 `dist/`。自动化测试使用临时项目和模拟 CLI，不会发起付费模型请求。
-
-### 2. 安装到 Antigravity
-
-构建成功后，在仓库根目录执行以下命令。更新时会覆盖同名插件文件，如果手动修改过安装目录，请先备份。
+第 2 步也可以在下载目录打开 PowerShell，执行以下命令。
 
 ```powershell
-$plugin = Join-Path $HOME '.gemini\config\plugins\codex-bridge'
-New-Item -ItemType Directory -Path $plugin -Force | Out-Null
-$files = 'assets','dist','skills','hooks.json','mcp_config.json','plugin.json','LICENSE','README.md','README.zh-CN.md'
-Copy-Item -LiteralPath $files -Destination $plugin -Recurse -Force
+Expand-Archive -LiteralPath .\AgyDex.zip -DestinationPath "$HOME\.gemini\config\plugins" -Force
 ```
 
-AgyShuttle 沿用原 **Codex Bridge** 的插件标识 `codex-bridge`。老用户可以直接更新，项目开关、调用设置和用量记录都会保留。
+**从 AgyShuttle 或 Codex Bridge 升级**时请保留 `codex-bridge` 目录名。项目开关、调用设置、用量记录和工具名 `codex_exec` 都会保留。安装后请确认清单文件位于 `plugins\codex-bridge\plugin.json`。
 
-### 3. 开启项目
-
-在 Antigravity 左栏打开 **AgyShuttle → 项目权限**，找到目标项目，打开「允许调用 Codex CLI」。如果侧栏没有出现入口，请重新加载插件或重启 Antigravity。新项目默认关闭。关掉开关后会阻止新任务，已经运行的任务可以继续完成。
+[版本说明](https://github.com/X-INside/AgyDex/releases/latest) · [SHA-256 校验值](https://github.com/X-INside/AgyDex/releases/latest/download/AgyDex.zip.sha256) · [从源码构建](#开发)
 
 ## 第一次委派
 
-在已开启的 AgyShuttle 项目对话里，可以试试这条请求。
+在已开启委派且有测试套件的项目里，可以试试这条请求。
 
 > /delegate-codex 运行测试。如果有失败，定位第一处错误并给我最小复现命令。不要修改文件。
 
@@ -104,6 +91,7 @@ node $bridge doctor .
 | 现象 | 排查方法 |
 | --- | --- |
 | 找不到项目或开关关闭 | 在 Antigravity 中打开本地项目，刷新「项目权限」并核对路径。更换项目目录后开关会重置。 |
+| 升级后出现 `connection closed` | 等正在运行的任务结束，完全退出并重新启动 Antigravity，以重建 MCP 连接。 |
 | 找不到 Codex CLI | 检查 Antigravity 能否找到 Codex。也可在 `~/.gemini/config/codex-bridge.json` 中将 `codexPath` 设为可执行文件的绝对路径。 |
 | 对话仍显示旧工具描述 | 新建对话或重新加载插件，刷新宿主缓存。 |
 | CLI 缺少参数或账号不支持模型 | 运行 `codex exec --help` 并核对模型访问权限。插件不会自动换用较弱的模型重试。 |
@@ -111,6 +99,16 @@ node $bridge doctor .
 设置、项目开关、档位历史和用量记录保存在 `~/.gemini/config/codex-bridge-state/`。用量记录包含项目文件夹名和 Codex 线程标识，不保存提示词、回答或原始命令日志。请勿在编辑器中填写密钥。
 
 ## 开发
+
+```powershell
+git clone https://github.com/X-INside/AgyDex.git
+Set-Location AgyDex
+npm.cmd ci --ignore-scripts
+npm.cmd run package
+npm.cmd test
+```
+
+`npm.cmd run package` 会构建 `dist/`，再用 Windows PowerShell 生成 `release/AgyDex.zip` 和校验文件。按上面的安装步骤解压即可。测试使用临时项目和模拟 CLI，不发起付费模型请求。
 
 [MCP 服务](src/server.mjs)连接 [Antigravity 钩子](hooks.json)、[项目识别](src/projects.mjs)和 [CLI 执行器](src/run.mjs)。[构建脚本](build.mjs)会一起打包服务端与[侧栏页面](ui/)。[集成测试](test/)直接加载编译后的服务，因此改完源码需先构建再测试。更新本机插件时，重新执行安装步骤即可。
 

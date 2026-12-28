@@ -20,7 +20,7 @@ export function readConfig(file = configPath) {
     return schema.parse(JSON.parse(value));
   } catch (e) {
     if (e.code === 'ENOENT') return schema.parse({});
-    throw new Error('Invalid AgyShuttle policy. Check ' + file);
+    throw new Error('Invalid AgyDex policy. Check ' + file);
   }
 }
 

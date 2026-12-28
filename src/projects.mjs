@@ -8,7 +8,7 @@ import {digest} from './effort.mjs';
 const base=path.dirname(configPath);
 const fileFor=(dir,id)=>path.join(dir,'codex-bridge-state','projects',digest(id)+'.json');
 const rootsKey=roots=>digest(JSON.stringify(roots.map(key).sort()));
-export const offMessage='当前项目未开启 Codex CLI。请在 Antigravity 左栏 → AgyShuttle → 项目权限 中打开该项目。';
+export const offMessage='当前项目未开启 Codex CLI。请在 Antigravity 左栏 → AgyDex → 项目权限 中打开该项目。';
 
 // Read only local Antigravity project descriptors. Never accept a path from the settings UI.
 export function projects(dir=base) {

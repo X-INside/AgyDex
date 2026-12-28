@@ -2,56 +2,43 @@
   <img src="assets/logo.svg" width="72" height="72" alt="">
 </p>
 
-<h1 align="center">AgyShuttle</h1>
+<h1 align="center">AgyDex</h1>
 
 <p align="center">
   Delegate work from Antigravity to your local Codex CLI in a separate context.
 </p>
 
 <p align="center">
-  English · <a href="README.zh-CN.md">简体中文</a> · <a href="LICENSE">MIT</a>
+  <a href="https://github.com/X-INside/AgyDex/releases/latest/download/AgyDex.zip">Download AgyDex.zip</a> · English · <a href="README.zh-CN.md">简体中文</a> · <a href="LICENSE">MIT</a>
 </p>
 
-When a failing test produces 10,000 lines of logs, your main conversation may only need the first failure, its cause, and a way to reproduce it. AgyShuttle lets Antigravity send that investigation to Codex and bring the answer back.
+When a failing test produces 10,000 lines of logs, your main conversation may only need the first failure, its cause, and a way to reproduce it. AgyDex lets Antigravity send that investigation to Codex and bring the answer back.
 
 Antigravity decides what to delegate and what to ask for in return. Codex works in the local project directory. The two agents have **separate conversations and a shared working tree**. You can keep design decisions and independent review in the main conversation while delegating implementation, data processing, training runs, or evaluation.
 
-## Install from source
+## Install on Windows
 
-These instructions target Windows PowerShell. You need Antigravity with plugin support, Git, Node.js 22 or later with npm, and a signed-in Codex CLI. This version requires access to `gpt-6.3-astra` with `xhigh` and `max` reasoning. The dashboard is in Chinese.
+Use the **[prebuilt AgyDex.zip](https://github.com/X-INside/AgyDex/releases/latest/download/AgyDex.zip)** for a first install or an upgrade. The automatic GitHub source archives require a build.
 
-### 1. Build and test
+You need Antigravity with plugin support, Node.js 22+ on `PATH`, and a signed-in Codex CLI with access to `gpt-6.3-astra` at `xhigh` and `max`. The dashboard is in Chinese.
 
-```powershell
-git clone https://github.com/X-INside/AgyShuttle.git
-Set-Location AgyShuttle
-npm.cmd ci --ignore-scripts
-npm.cmd run build
-npm.cmd test
-```
+1. Finish any active delegations and exit Antigravity. Back up any hand-edited files inside the plugin folder.
+2. Extract **AgyDex.zip** into `%USERPROFILE%\.gemini\config\plugins\`. The archive already contains the `codex-bridge` folder. Allow file replacement when updating.
+3. Start Antigravity. Open **AgyDex → 项目权限** in the sidebar and enable the desired local project. New projects start disabled. Turning a project off blocks new calls and leaves running tasks alone.
 
-The build creates `dist/`. The tests use temporary projects and a simulated CLI. They do not make paid model requests.
-
-### 2. Install the plugin
-
-Run the following block from the repository root after a successful build. It copies the runtime files into your user plugin directory. If you already have a customized installation, back it up before updating.
+If you prefer PowerShell, run this command from the folder containing the downloaded ZIP for step 2.
 
 ```powershell
-$plugin = Join-Path $HOME '.gemini\config\plugins\codex-bridge'
-New-Item -ItemType Directory -Path $plugin -Force | Out-Null
-$files = 'assets','dist','skills','hooks.json','mcp_config.json','plugin.json','LICENSE','README.md','README.zh-CN.md'
-Copy-Item -LiteralPath $files -Destination $plugin -Recurse -Force
+Expand-Archive -LiteralPath .\AgyDex.zip -DestinationPath "$HOME\.gemini\config\plugins" -Force
 ```
 
-The install folder is still `codex-bridge`, the original plugin ID. Existing **Codex Bridge** users can update in place and keep their project switches, settings, and usage history.
+**Upgrading from AgyShuttle or Codex Bridge?** Keep the folder name `codex-bridge`. Your project switches, settings, usage history, and the `codex_exec` tool name carry over. Check that the manifest is at `plugins\codex-bridge\plugin.json`.
 
-### 3. Enable a project
-
-Open **AgyShuttle → 项目权限** in the Antigravity sidebar and switch on the local project. If the entry is missing, reload plugins or restart Antigravity. Projects start disabled. Switching a project off blocks new calls and leaves running tasks alone.
+[Release notes](https://github.com/X-INside/AgyDex/releases/latest) · [SHA-256 checksum](https://github.com/X-INside/AgyDex/releases/latest/download/AgyDex.zip.sha256) · [Build from source](#development)
 
 ## Try it
 
-In an enabled project conversation, try a request like this one in the AgyShuttle repository.
+In an enabled project with a test suite, try this request.
 
 > /delegate-codex Run the test suite. If anything fails, isolate the first failure and give me the smallest reproduction command. Leave the files unchanged.
 
@@ -68,7 +55,7 @@ The plugin passes `prompt` through standard input without adding instructions or
 
 ## What runs
 
-The optional `model` argument is fixed to `gpt-6.3-astra`. The caller chooses `xhigh` or `max`. AgyShuttle fills in both values in the default command template.
+The optional `model` argument is fixed to `gpt-6.3-astra`. The caller chooses `xhigh` or `max`. AgyDex fills in both values in the default command template.
 
 ```text
 codex exec --model {model} --effort {effort} --no-read-memories --disable apps --disable plugins --ephemeral --skip-git-repo-check
@@ -104,13 +91,24 @@ node $bridge doctor .
 | Symptom | What to check |
 | --- | --- |
 | Project missing or disabled | Open a local folder as an Antigravity project, refresh 项目权限, and check the exact folder. Changing the project's folders resets the switch. |
+| `connection closed` after an update | Let active tasks finish, then fully exit and restart Antigravity to reconnect MCP. |
 | CLI not found | Check that Antigravity can find Codex. You can set `codexPath` to the absolute executable path in `~/.gemini/config/codex-bridge.json`. |
 | Old tool description | Start a fresh conversation or reload the plugin to refresh cached tools. |
-| Missing flag or unsupported model | Check `codex exec --help` and model access. AgyShuttle never retries with a weaker model. |
+| Missing flag or unsupported model | Check `codex exec --help` and model access. AgyDex never retries with a weaker model. |
 
 Local settings, project switches, reasoning history, and usage records live under `~/.gemini/config/codex-bridge-state/`. Usage records include project folder names and Codex thread IDs. They omit prompts, answers, and raw command logs. Keep credentials out of the editor.
 
 ## Development
+
+```powershell
+git clone https://github.com/X-INside/AgyDex.git
+Set-Location AgyDex
+npm.cmd ci --ignore-scripts
+npm.cmd run package
+npm.cmd test
+```
+
+`npm.cmd run package` builds `dist/` and uses Windows PowerShell to create `release/AgyDex.zip` and its checksum. Install that ZIP as above. Tests use temporary projects and a simulated CLI without paid model calls.
 
 The [MCP server](src/server.mjs) connects the [Antigravity hook](hooks.json), [project matching](src/projects.mjs), and [CLI runner](src/run.mjs). The [dashboard](ui/) is bundled alongside the server by [build.mjs](build.mjs). After editing the source, rebuild before running [tests](test/) because the integration tests load the compiled server. Repeat the installation step to update the local plugin.
 

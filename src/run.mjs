@@ -86,7 +86,7 @@ export async function runTask({cli,project,prompt,effort,context,model,signal}, 
   if(project.enabled!==true) throw Error(offMessage);
   if(signal?.aborted) throw Error('Cancelled before launch.');
   const settings=readSettings(dir);
-  if(settings.invalid) throw Error('请在 AgyShuttle → 调用设置 中检查并保存设置。');
+  if(settings.invalid) throw Error('请在 AgyDex → 调用设置 中检查并保存设置。');
   const selection=await choose({root:project.root,task:prompt,effort,context,model},dir,signal);
   signal?.throwIfAborted();
   const args=commandArgs(cli,selection,settings.command);

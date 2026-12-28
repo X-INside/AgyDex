@@ -1,6 +1,6 @@
 {
-  "name": "agyshuttle",
-  "version": "0.6.2",
+  "name": "agydex",
+  "version": "0.7.0",
   "private": true,
   "license": "MIT",
   "description": "Delegate tasks from Antigravity to the local Codex CLI over MCP.",
@@ -10,6 +10,7 @@
   },
   "scripts": {
     "build": "node build.mjs",
+    "package": "npm run build && powershell.exe -NoProfile -File scripts/package.ps1",
     "test": "node --test --test-concurrency=1 test/*.test.mjs",
     "check": "node dist/server.cjs doctor"
   },
