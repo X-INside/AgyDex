@@ -5,126 +5,126 @@
 <h1 align="center">AgyDex</h1>
 
 <p align="center">
-  Delegate tasks from Antigravity through your local Codex CLI.
+  在 Antigravity 主会话中，通过本机 Codex CLI 委派任务。
 </p>
 
 <p align="center">
-  <a href="https://github.com/X-INside/AgyDex/releases/latest/download/AgyDex.zip">Download AgyDex.zip</a> · English · <a href="README.zh-CN.md">简体中文</a> · <a href="LICENSE">MIT</a>
+  <a href="https://github.com/X-INside/AgyDex/releases/latest/download/AgyDex.zip">下载 AgyDex.zip</a> · <a href="README.en.md">English</a> · 简体中文 · <a href="LICENSE">MIT</a>
 </p>
 
-**Gemini in Antigravity** is good at talking through a rough idea, explaining trade-offs, and turning requirements into tasks with clear acceptance criteria. **GPT in Codex CLI** excels at sustained implementation work, editing across files, running tests, and fixing failures as they surface. **AgyDex** brings those strengths together.
+**Antigravity 里的 Gemini** 擅长把模糊的想法聊清楚，讲明白不同方案的取舍，再把需求拆成可验收的任务。**Codex CLI 里的 GPT** 擅长持续推进复杂的实现工作，能跨文件改代码、跑测试、根据报错反复修正。**AgyDex** 帮你结合并放大两者的优势。
 
-**AgyDex is a plugin that lets Antigravity call Codex CLI.** When the main model delegates a task through `codex_exec`, AgyDex launches your local Codex CLI to run the task with GPT and brings the result back to the main conversation. The two sessions share project files and keep separate conversation histories.
+**AgyDex 是帮助 Antigravity 调用 Codex CLI 的插件。** 主会话模型通过 `codex_exec` 委派任务，AgyDex 启动本机 Codex CLI，由 GPT 执行任务，再把结果带回主会话。两边共享项目文件，对话上下文彼此独立。
 
-The default tool description tells Gemini when to hand the heavy lifting to GPT, from large implementation tasks and repeated debugging to tracking down failures and verifying results in noisy logs. Asking for only the key findings saves quota and keeps intermediate output from filling the main context window. **Keep that context for high-level algorithm design, defining contracts, independently reviewing code and results, and making key decisions.**
+AgyDex 通过默认的工具描述告诉 Gemini，遇到大规模代码实现、反复调试，或是要从海量日志里排查问题、核验结果时，可以直接把这些脏活交给 GPT。主会话可以只要求返回关键结果，避免大量中间输出撑满上下文，节省主会话额度。**把宝贵的上下文留给顶层算法设计、契约制定、对代码和结果的独立审阅，以及关键决策。**
 
-## Install on Windows
+## Windows 快速安装
 
-You need Antigravity with plugin support, Node.js 22+ on `PATH`, and a signed-in Codex CLI with access to `gpt-6.3-astra` at `xhigh` and `max`. The dashboard is in Chinese.
+需要支持插件的 Antigravity、可从 `PATH` 找到的 Node.js 22 或更高版本，以及已登录的 Codex CLI。账号需支持 `gpt-6.3-astra` 的 `xhigh` 和 `max` 推理档位。
 
-### Option 1 · Ask an agent to install AgyDex (recommended)
+### 方式一 · 让 Agent 安装（推荐）
 
-Copy the entire block into an agent that can download files and work on your computer. It covers both new installations and upgrades.
+把下面整段复制给能联网、能操作本机文件的 Agent 即可。首次安装和升级都适用。
 
 ```text
-Install or update the AgyDex plugin for Antigravity for my Windows user account.
-Check Node.js 22+, Codex CLI, and codex login status. Tell me if a dependency or login is missing.
-Download the prebuilt plugin and its checksum from these URLs. Verify SHA-256 and stop if it differs.
+请在这台 Windows 电脑上为当前用户安装或升级 Antigravity 插件 AgyDex。
+先检查 Node.js 22+、Codex CLI 和 codex login status。缺少依赖或需要登录时请告诉我。
+从以下地址下载预构建插件和校验文件，核对 SHA-256，不匹配就停止。
 https://github.com/X-INside/AgyDex/releases/latest/download/AgyDex.zip
 https://github.com/X-INside/AgyDex/releases/latest/download/AgyDex.zip.sha256
 
-Check that no delegated task is running. Back up any existing codex-bridge plugin folder before updating.
-Extract the ZIP into "%USERPROFILE%\.gemini\config\plugins". It already contains the codex-bridge folder.
-Keep my settings and permissions. Do not enable projects or close my current session.
-Check plugin.json and dist\server.cjs under codex-bridge. If agy is available, validate in PowerShell.
+确认没有正在运行的委派任务。升级前备份已有的 codex-bridge 插件目录。
+将 ZIP 直接解压到 "%USERPROFILE%\.gemini\config\plugins"，包内已有 codex-bridge 目录。
+保留现有设置和项目权限，不要替我开启项目或关闭当前会话。
+检查 codex-bridge 下的 plugin.json 和 dist\server.cjs。若有 agy 命令，用 PowerShell 验证插件。
 agy plugin validate --strict "$HOME\.gemini\config\plugins\codex-bridge"
-Report the install path, version, and checks. Do not run a model request to test the plugin.
+告诉我安装路径、插件版本和检查结果。无需发起模型请求。
 ```
 
-### Option 2 · Install manually
+### 方式二 · 手动安装
 
-Download **[AgyDex.zip](https://github.com/X-INside/AgyDex/releases/latest/download/AgyDex.zip)**. No Git or npm build is needed. GitHub's automatic source archives require a build.
+下载 **[AgyDex.zip](https://github.com/X-INside/AgyDex/releases/latest/download/AgyDex.zip)** 即可，无需 Git 或 npm。GitHub 自动生成的 Source code 压缩包需要自行编译。
 
-1. Finish any active delegations and exit Antigravity. Back up any hand-edited files inside the plugin folder.
-2. Extract **AgyDex.zip** into `%USERPROFILE%\.gemini\config\plugins\`. The archive already contains the `codex-bridge` folder. Allow file replacement when updating.
+1. 等正在执行的委派任务结束后退出 Antigravity。如果手动修改过插件目录里的文件，请先备份。
+2. 把 **AgyDex.zip** 解压到 `%USERPROFILE%\.gemini\config\plugins\`。压缩包内已有 `codex-bridge` 文件夹，升级时覆盖同名文件即可。
 
-If you prefer PowerShell, run this command from the folder containing the downloaded ZIP for step 2.
+第 2 步也可以在下载目录打开 PowerShell，执行以下命令。
 
 ```powershell
 Expand-Archive -LiteralPath .\AgyDex.zip -DestinationPath "$HOME\.gemini\config\plugins" -Force
 ```
 
-### Enable a project after installation
+### 安装后开启项目
 
-After either method, save your work and restart Antigravity. Open **AgyDex → 项目权限** in the sidebar and enable the desired local project. New projects start disabled. Turning a project off blocks new calls and leaves running tasks alone.
+无论使用哪种安装方式，保存当前工作后重启 Antigravity，在侧栏打开 **AgyDex → 项目权限**，开启目标项目。新项目默认关闭。关闭开关会阻止新任务，已运行的任务可以继续完成。
 
-**Upgrading from AgyShuttle or Codex Bridge?** Keep the folder name `codex-bridge`. Your project switches, settings, usage history, and the `codex_exec` tool name carry over. Check that the manifest is at `plugins\codex-bridge\plugin.json`.
+**从 AgyShuttle 或 Codex Bridge 升级**时请保留 `codex-bridge` 目录名。项目开关、调用设置、用量记录和工具名 `codex_exec` 都会保留。安装后请确认清单文件位于 `plugins\codex-bridge\plugin.json`。
 
-[Release notes](https://github.com/X-INside/AgyDex/releases/latest) · [SHA-256 checksum](https://github.com/X-INside/AgyDex/releases/latest/download/AgyDex.zip.sha256) · [Build from source](#development)
+[版本说明](https://github.com/X-INside/AgyDex/releases/latest) · [SHA-256 校验值](https://github.com/X-INside/AgyDex/releases/latest/download/AgyDex.zip.sha256) · [从源码构建](#开发)
 
-## Try it
+## 第一次委派
 
-In an enabled project with a test suite, try this request.
+在已开启委派且有测试套件的项目里，可以试试这条请求。
 
-> /delegate-codex Run the test suite. If anything fails, isolate the first failure and give me the smallest reproduction command. Leave the files unchanged.
+> /delegate-codex 运行测试。如果有失败，定位第一处错误并给我最小复现命令。不要修改文件。
 
-You can also describe the task in plain language. AgyDex exposes one delegation tool, [`codex_exec`](src/server.mjs), to the model selected in Antigravity. A call looks like this.
+也可以直接用自然语言说明任务。AgyDex 向 Antigravity 主会话中选用的模型提供一个委派工具 [`codex_exec`](src/server.mjs)。下面是一次调用示例。
 
 ```json
 {
-  "prompt": "Compare the two evaluation reports in results/. Explain which metrics changed and point to the supporting files.",
+  "prompt": "对比 results/ 目录下的两份评测报告，说明哪些指标发生了变化，并给出对应文件路径。",
   "effort": "max"
 }
 ```
 
-The plugin passes `prompt` through standard input without adding instructions or forwarding the full Antigravity chat. On success it returns the CLI's standard output. The caller controls the response format. Actual delegations use your Codex account and can consume quota.
+插件通过标准输入原样传递 `prompt`，不追加指令，也不自动转发整段 Antigravity 对话。成功时直接返回 CLI 的标准输出。需要特定格式时，在任务中说明即可。真实委派使用本机登录的 Codex 账号，会消耗模型额度。
 
-## What runs
+## 实际执行方式
 
-AgyDex leaves the choice of model in Antigravity up to you. The optional `model` argument applies only to the model invoked by Codex CLI and is currently fixed to `gpt-6.3-astra`. The main model requests `xhigh` or `max` based on task difficulty. AgyDex fills in the model and effective effort in the command template.
+AgyDex 不限定 Antigravity 主会话使用哪个模型。可选参数 `model` 只指定 Codex CLI 调用的模型，当前固定为 `gpt-6.3-astra`。主会话模型根据任务难度选择 `xhigh` 或 `max`。插件将模型和实际生效的档位填入默认命令模板。
 
 ```text
 codex exec --model {model} --effort {effort} --no-read-memories --disable apps --disable plugins --ephemeral --skip-git-repo-check
 ```
 
-- **Reasoning** · Once a task reaches `max`, follow-ups stay there. Uncertain task identity also selects `max`. For a genuinely separate goal, start a new conversation with the literal prefix `独立新任务：` followed by the goal. This makes `xhigh` eligible if the [identity checks](src/context.mjs) pass. A new chat alone does not reset the [effort history](src/effort.mjs).
-- **Context** · Each default invocation starts an ephemeral session, skips saved Codex memories, and disables Codex Apps and Plugins. Codex can still load its own configuration, workspace instructions, and independently configured MCP servers. Include relevant details or file paths for follow-ups.
-- **Permissions** · Enable only projects you trust. Codex may change files in the working tree. The default template leaves sandbox, approval, and network behavior to Codex CLI. A project switch does not grant SSH access. Noninteractive operations that require approval may fail.
+- **推理档位** · 同一任务升至 `max` 后不再降档。无法确认任务独立时也会使用 `max`。如果是全新的目标，可以在新对话第一条委派消息开头写「独立新任务：」，后面接具体目标。通过[身份检查](src/context.mjs)后才有机会使用 `xhigh`。仅新建对话不会重置[档位记录](src/effort.mjs)。
+- **上下文** · 默认每次启动临时会话，跳过 Codex 已保存的记忆，禁用 Codex Apps 和 Plugins。Codex 自身的配置、项目指令和单独配置的 MCP 服务仍可能生效。继续之前的工作时，请提供必要的结论或文件路径。
+- **执行权限** · 只为可信项目开启调用。Codex 可以直接改动工作区文件，默认命令由 CLI 自身决定沙箱、审批及网络行为。项目开关不会授予 SSH 权限，非交互执行时需要人工审批的操作可能失败。
 
-## Dashboard
+## 侧栏面板
 
-| Sidebar tab | Purpose |
+| 页面 | 功能 |
 | --- | --- |
-| 用量概览 | Filter plugin usage by date and project folder name. Account quota and reset times cover all clients. |
-| 调用记录 | Inspect individual calls, duration, reported tokens, and requested versus effective effort. |
-| 项目权限 | Enable or disable delegation for each local Antigravity project. |
-| 调用设置 | Edit the tool description and command template for all projects. Restore either default independently. |
-| 运行策略 | Check CLI version, login status, model, and reasoning rules. |
+| 用量概览 | 按日期和项目文件夹名查看插件用量。账号剩余额度和重置时间涵盖所有客户端。 |
+| 调用记录 | 查看耗时、Token、请求档位与实际档位。 |
+| 项目权限 | 按 Antigravity 本地项目开启或关闭委派。 |
+| 调用设置 | 编辑工具描述和命令模板，应用到本机所有项目。两项可分别恢复默认。 |
+| 运行策略 | 查看 CLI 版本、登录状态、模型及档位规则。 |
 
-The tool description helps the main model decide when to delegate. AgyDex never adds it to the prompt sent to Codex CLI. The [command editor](src/settings.mjs) takes one `codex exec` command with exactly one `--model {model}` and one `--effort {effort}`. Arguments are passed directly without a shell. Changes apply to subsequent calls.
+工具描述帮助主会话模型判断何时委派，不会附加到传给 Codex CLI 的提示词中。[命令编辑器](src/settings.mjs)接受一条 `codex exec` 命令，必须保留 `--model {model}` 和 `--effort {effort}` 各一次。参数直接传给程序，不经过 Shell。保存后，下一次任务使用新命令。
 
-Credits are estimates for matching Codex threads. A dash means no estimate was available, which can happen for ephemeral sessions. The plugin does not infer its own cost from changes in account quota.
+Credits 来自 Codex 对相应线程的估算。临时会话有时拿不到明细，此时显示「—」。插件不会根据账号额度的变化推算某次调用的费用。
 
-## Troubleshooting
+## 常见问题
 
-From the **target project's root**, run this diagnostic without starting a model turn.
+在**目标项目根目录**执行以下诊断命令。诊断不会启动模型推理。
 
 ```powershell
 $bridge = Join-Path $HOME '.gemini\config\plugins\codex-bridge\dist\server.cjs'
 node $bridge doctor .
 ```
 
-| Symptom | What to check |
+| 现象 | 排查方法 |
 | --- | --- |
-| Project missing or disabled | Open a local folder as an Antigravity project, refresh 项目权限, and check the exact folder. Changing the project's folders resets the switch. |
-| `connection closed` after an update | Let active tasks finish, then fully exit and restart Antigravity to reconnect MCP. |
-| CLI not found | Check that Antigravity can find Codex CLI. You can set `codexPath` to the absolute executable path in `~/.gemini/config/codex-bridge.json`. |
-| Old tool description | Start a fresh conversation or reload the plugin to refresh cached tools. |
-| Missing flag or unsupported model | Check `codex exec --help` and model access. AgyDex never retries with a weaker model. |
+| 找不到项目或开关关闭 | 在 Antigravity 中打开本地项目，刷新「项目权限」并核对路径。更换项目目录后开关会重置。 |
+| 升级后出现 `connection closed` | 等正在运行的任务结束，完全退出并重新启动 Antigravity，以重建 MCP 连接。 |
+| 找不到 Codex CLI | 检查 Antigravity 能否找到 Codex CLI。也可在 `~/.gemini/config/codex-bridge.json` 中将 `codexPath` 设为可执行文件的绝对路径。 |
+| 对话仍显示旧工具描述 | 新建对话或重新加载插件，刷新宿主缓存。 |
+| CLI 缺少参数或账号不支持模型 | 运行 `codex exec --help` 并核对模型访问权限。插件不会自动换用较弱的模型重试。 |
 
-Local settings, project switches, reasoning history, and usage records live under `~/.gemini/config/codex-bridge-state/`. Usage records include project folder names and Codex thread IDs. They omit prompts, answers, and raw command logs. Keep credentials out of the editor.
+设置、项目开关、档位历史和用量记录保存在 `~/.gemini/config/codex-bridge-state/`。用量记录包含项目文件夹名和 Codex 线程标识，不保存提示词、回答或原始命令日志。请勿在编辑器中填写密钥。
 
-## Development
+## 开发
 
 ```powershell
 git clone https://github.com/X-INside/AgyDex.git
@@ -134,10 +134,10 @@ npm.cmd run package
 npm.cmd test
 ```
 
-`npm.cmd run package` builds `dist/` and uses Windows PowerShell to create `release/AgyDex.zip` and its checksum. Install that ZIP as above. Tests use temporary projects and a simulated CLI without paid model calls.
+`npm.cmd run package` 会构建 `dist/`，再用 Windows PowerShell 生成 `release/AgyDex.zip` 和校验文件。按上面的安装步骤解压即可。测试使用临时项目和模拟 CLI，不发起付费模型请求。
 
-The [MCP server](src/server.mjs) connects the [Antigravity hook](hooks.json), [project matching](src/projects.mjs), and [CLI runner](src/run.mjs). The [dashboard](ui/) is bundled alongside the server by [build.mjs](build.mjs). After editing the source, rebuild before running [tests](test/) because the integration tests load the compiled server. Repeat the installation step to update the local plugin.
+[MCP 服务](src/server.mjs)连接 [Antigravity 钩子](hooks.json)、[项目识别](src/projects.mjs)和 [CLI 执行器](src/run.mjs)。[构建脚本](build.mjs)会一起打包服务端与[侧栏页面](ui/)。[集成测试](test/)直接加载编译后的服务，因此改完源码需先构建再测试。更新本机插件时，重新执行安装步骤即可。
 
-## License
+## 许可证
 
-[MIT](LICENSE). The build collects bundled dependency notices in `dist/THIRD-PARTY.txt`. Include that file and `LICENSE` when redistributing the plugin.
+项目使用 [MIT 许可证](LICENSE)。构建时会生成第三方依赖声明 `dist/THIRD-PARTY.txt`。分发安装包时请一并保留该文件和 `LICENSE`。

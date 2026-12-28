@@ -13,7 +13,7 @@ $zip = Join-Path $out 'AgyDex.zip'
 $files = @(
     'plugin.json', 'hooks.json', 'mcp_config.json', 'assets/logo.svg',
     'skills/delegate-codex/SKILL.md', 'dist/server.cjs', 'dist/app.html',
-    'dist/THIRD-PARTY.txt', 'LICENSE', 'README.md', 'README.zh-CN.md'
+    'dist/THIRD-PARTY.txt', 'LICENSE', 'README.md', 'README.en.md'
 )
 $stream = [IO.File]::Create("$zip.tmp")
 try {
