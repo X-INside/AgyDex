@@ -1,0 +1,12 @@
+{
+  "codex-bridge-context": {
+    "PreToolUse": [
+      {
+        "matcher": "^mcp_+codex[-_]bridge_+bridge_+codex_(exec|doctor)$",
+        "hooks": [
+          {"type": "command", "command": "node ./dist/server.cjs hook", "timeout": 5}
+        ]
+      }
+    ]
+  }
+}

@@ -1,0 +1,93 @@
+import fs from 'node:fs';
+import path from 'node:path';
+import {randomUUID} from 'node:crypto';
+import {digest,policyDir} from './effort.mjs';
+import {MODEL} from './policy.mjs';
+
+export const defaults=Object.freeze({
+  description:[
+    'Use local Codex CLI in an isolated context. Proactively delegate substantial implementation, large feature or data pipelines, remote multi-GPU training, full evaluations, and noisy debugging or log verification.',
+    'Keep algorithm design, task contracts, independent review and key decisions in the main conversation. Delegate complete tasks and choose what Codex should do and return to keep the main context small.',
+    'Model: gpt-6.3-astra. Choose xhigh or max by difficulty. Never downgrade within a task series.'
+  ].join('\n\n'),
+  command:'codex exec --model {model} --effort {effort} --no-read-memories --disable apps --disable plugins --ephemeral --skip-git-repo-check'
+});
+
+// Split argv without evaluating a shell. Backslashes in Windows paths are literal.
+export function parseCommand(value) {
+  if(typeof value!=='string' || value.includes('\0')) throw Error('调用命令无效。');
+  const words=[];
+  let word='',quote='',started=false;
+  for(let i=0;i<value.length;i++) {
+    const c=value[i];
+    if(quote) {
+      if(c===quote) quote='';
+      else if(quote==='"' && c==='\\' && value[i+1]==='"') { word+='"'; i++; }
+      else word+=c;
+    } else if(/\s/u.test(c)) {
+      if(started) words.push(word);
+      word=''; started=false;
+    } else if(c==="'"||c==='"') {
+      quote=c; started=true;
+    } else {
+      if('|&;<>'.includes(c) || c.charCodeAt(0)===96) throw Error('只能填写一条 codex exec 命令，不支持 Shell 运算符。');
+      word+=c; started=true;
+    }
+  }
+  if(quote) throw Error('调用命令中的引号没有闭合。');
+  if(started) words.push(word);
+  if(words[0]!=='codex'||words[1]!=='exec') throw Error('调用命令应以 codex exec 开头。');
+  const args=words.slice(1);
+  for(const [flag,key] of [['--model','{model}'],['--effort','{effort}']]) {
+    const i=args.indexOf(flag);
+    if(i<0 || args.lastIndexOf(flag)!==i || args[i+1]!==key || args.filter(v=>v===key).length!==1)
+      throw Error('请保留且只填写一次 '+flag+' '+key+'。');
+  }
+  if(args.some(v=>/^--(?:effort|model)=|^-m|^(?:-c|--config=)?\s*["']?(?:model|model_reasoning_effort)["']?\s*=/i.test(v)))
+    throw Error('请使用 {model} 和 {effort}，不要重复指定模型或推理档位。');
+  if(args.some(v=>v==='--'||/\{prompt\}/.test(v))) throw Error('任务会通过标准输入传递，命令中无需填写提示词或 --。');
+  return args;
+}
+
+export function renderCommand(command,effort) {
+  return parseCommand(command).map(v=>v==='{model}'?MODEL:v==='{effort}'?effort:v);
+}
+export const settingsFile=(dir=policyDir)=>path.join(dir,'settings.json');
+function validate({description,command}) {
+  if(typeof description!=='string' || !description.trim() || description.includes('\0')) throw Error('工具描述不能为空。');
+  parseCommand(command);
+  return {description:description.replaceAll('\r\n','\n'),command:command.trim()};
+}
+
+export function readSettings(dir=policyDir) {
+  let raw;
+  try { raw=fs.readFileSync(settingsFile(dir),'utf8'); }
+  catch(e) {
+    if(e.code!=='ENOENT') throw e;
+    return {...defaults,revision:digest('')};
+  }
+  const revision=digest(raw);
+  try {return {...validate(JSON.parse(raw)),revision};}
+  catch {return {...defaults,revision,invalid:true};}
+}
+
+export function saveSettings(input,dir=policyDir) {
+  const value=validate(input);
+  const file=settingsFile(dir);
+  fs.mkdirSync(dir,{recursive:true,mode:0o700});
+  const lock=file+'.lock',tmp=file+'.'+randomUUID()+'.tmp';
+  let fd;
+  try {
+    fd=fs.openSync(lock,'wx',0o600);
+    if(readSettings(dir).revision!==input.revision) throw Error('设置已在其他窗口更改，请重新读取后再编辑。');
+    fs.writeFileSync(tmp,JSON.stringify(value,null,2)+'\n',{flag:'wx',mode:0o600,flush:true});
+    fs.renameSync(tmp,file);
+    return readSettings(dir);
+  } finally {
+    if(fd!==undefined) {
+      fs.closeSync(fd);
+      fs.unlinkSync(lock);
+      try { fs.unlinkSync(tmp); } catch {}
+    }
+  }
+}

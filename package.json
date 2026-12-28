@@ -1,0 +1,24 @@
+{
+  "name": "agyshuttle",
+  "version": "0.6.2",
+  "private": true,
+  "license": "MIT",
+  "description": "Delegate tasks from Antigravity to the local Codex CLI over MCP.",
+  "type": "module",
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "build": "node build.mjs",
+    "test": "node --test --test-concurrency=1 test/*.test.mjs",
+    "check": "node dist/server.cjs doctor"
+  },
+  "dependencies": {
+    "@modelcontextprotocol/ext-apps": "1.7.5",
+    "@modelcontextprotocol/sdk": "1.32.2",
+    "zod": "3.25.76"
+  },
+  "devDependencies": {
+    "esbuild": "0.25.12"
+  }
+}

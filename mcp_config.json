@@ -1,0 +1,11 @@
+{
+  "mcpServers": {
+    "bridge": {
+      "command": "node",
+      "args": ["${PLUGIN_ROOT}/dist/server.cjs"],
+      "tools": {
+        "codex_exec": {"eager": true, "background": "always"}
+      }
+    }
+  }
+}
