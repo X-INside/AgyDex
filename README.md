@@ -5,22 +5,16 @@
 <h1 align="center">AgyDex</h1>
 
 <p align="center">
-  Delegate work from Antigravity to your local Codex CLI in a separate context.
+  Bring Antigravity and Codex CLI together in one project.
 </p>
 
 <p align="center">
   <a href="https://github.com/X-INside/AgyDex/releases/latest/download/AgyDex.zip">Download AgyDex.zip</a> · English · <a href="README.zh-CN.md">简体中文</a> · <a href="LICENSE">MIT</a>
 </p>
 
-**Give Codex the work that fills up your context. Keep the main conversation focused on design, independent review, and key decisions.**
+**Why have Gemini direct GPT?** Gemini is good at talking through a rough idea, explaining trade-offs, and turning it into tasks with clear acceptance criteria. GPT in Codex excels at sustained implementation work, editing across files, running tests, and fixing failures as they surface. You agree on the goal with Gemini and have it independently check the result against your original requirements, without writing tickets or supervising every step.
 
-Have Antigravity call your local Codex CLI directly to implement a whole module, extract features in batches, run data pipelines, or launch multi-GPU training and full evaluations on remote machines. The same approach works well for debugging noisy failures and checking results against long logs.
-
-Suppose a test fails and leaves 10,000 lines of logs. Ask Codex to trace the failure, inspect the code, and reproduce the bug. Have it bring back just the first relevant error, the cause, and the shortest command that reproduces it. Antigravity can then check the diagnosis independently and decide how to fix it.
-
-The two agents **share project files and keep separate conversations**. Antigravity decides what Codex should do, how to do it, and what to bring back. Keeping logs and trial runs in Codex saves the main session's quota and keeps earlier design decisions in context. Delegated work uses your Codex account's quota.
-
-Use the main conversation to design the algorithm and agree on interface contracts, data formats, and acceptance criteria. When Codex finishes, independently review the code and results against those agreements before deciding what to do next.
+**AgyDex** lets Gemini delegate tasks to your local Codex CLI and specify what to bring back. Both agents share project files but keep separate conversations. When GPT investigates 10,000 lines of logs, Gemini can ask for just the root cause and a command to reproduce the failure. That saves quota in the main session and keeps earlier decisions in context.
 
 ## Install on Windows
 
