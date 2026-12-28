@@ -12,25 +12,55 @@
   <a href="https://github.com/X-INside/AgyDex/releases/latest/download/AgyDex.zip">Download AgyDex.zip</a> · English · <a href="README.zh-CN.md">简体中文</a> · <a href="LICENSE">MIT</a>
 </p>
 
-When a failing test produces 10,000 lines of logs, your main conversation may only need the first failure, its cause, and a way to reproduce it. AgyDex lets Antigravity send that investigation to Codex and bring the answer back.
+**Give Codex the work that fills up your context. Keep the main conversation focused on design, independent review, and key decisions.**
 
-Antigravity decides what to delegate and what to ask for in return. Codex works in the local project directory. The two agents have **separate conversations and a shared working tree**. You can keep design decisions and independent review in the main conversation while delegating implementation, data processing, training runs, or evaluation.
+Have Antigravity call your local Codex CLI directly to implement a whole module, extract features in batches, run data pipelines, or launch multi-GPU training and full evaluations on remote machines. The same approach works well for debugging noisy failures and checking results against long logs.
+
+Suppose a test fails and leaves 10,000 lines of logs. Ask Codex to trace the failure, inspect the code, and reproduce the bug. Have it bring back just the first relevant error, the cause, and the shortest command that reproduces it. Antigravity can then check the diagnosis independently and decide how to fix it.
+
+The two agents **share project files and keep separate conversations**. Antigravity decides what Codex should do, how to do it, and what to bring back. Keeping logs and trial runs in Codex saves the main session's quota and keeps earlier design decisions in context. Delegated work uses your Codex account's quota.
+
+Use the main conversation to design the algorithm and agree on interface contracts, data formats, and acceptance criteria. When Codex finishes, independently review the code and results against those agreements before deciding what to do next.
 
 ## Install on Windows
 
-Use the **[prebuilt AgyDex.zip](https://github.com/X-INside/AgyDex/releases/latest/download/AgyDex.zip)** for a first install or an upgrade. The automatic GitHub source archives require a build.
-
 You need Antigravity with plugin support, Node.js 22+ on `PATH`, and a signed-in Codex CLI with access to `gpt-6.3-astra` at `xhigh` and `max`. The dashboard is in Chinese.
+
+### Option 1 · Ask an agent to install AgyDex (recommended)
+
+Copy the entire block into an agent that can download files and work on your computer. It covers both new installations and upgrades.
+
+```text
+Install or update the AgyDex plugin for Antigravity for my Windows user account.
+Check Node.js 22+, Codex CLI, and codex login status. Tell me if a dependency or login is missing.
+Download the prebuilt plugin and its checksum from these URLs. Verify SHA-256 and stop if it differs.
+https://github.com/X-INside/AgyDex/releases/latest/download/AgyDex.zip
+https://github.com/X-INside/AgyDex/releases/latest/download/AgyDex.zip.sha256
+
+Check that no delegated task is running. Back up any existing codex-bridge plugin folder before updating.
+Extract the ZIP into "%USERPROFILE%\.gemini\config\plugins". It already contains the codex-bridge folder.
+Keep my settings and permissions. Do not enable projects or close my current session.
+Check plugin.json and dist\server.cjs under codex-bridge. If agy is available, validate in PowerShell.
+agy plugin validate --strict "$HOME\.gemini\config\plugins\codex-bridge"
+Report the install path, version, and checks. Do not run a model request to test the plugin.
+```
+
+### Option 2 · Install manually
+
+Download **[AgyDex.zip](https://github.com/X-INside/AgyDex/releases/latest/download/AgyDex.zip)**. No Git or npm build is needed. GitHub's automatic source archives require a build.
 
 1. Finish any active delegations and exit Antigravity. Back up any hand-edited files inside the plugin folder.
 2. Extract **AgyDex.zip** into `%USERPROFILE%\.gemini\config\plugins\`. The archive already contains the `codex-bridge` folder. Allow file replacement when updating.
-3. Start Antigravity. Open **AgyDex → 项目权限** in the sidebar and enable the desired local project. New projects start disabled. Turning a project off blocks new calls and leaves running tasks alone.
 
 If you prefer PowerShell, run this command from the folder containing the downloaded ZIP for step 2.
 
 ```powershell
 Expand-Archive -LiteralPath .\AgyDex.zip -DestinationPath "$HOME\.gemini\config\plugins" -Force
 ```
+
+### Enable a project after installation
+
+After either method, save your work and restart Antigravity. Open **AgyDex → 项目权限** in the sidebar and enable the desired local project. New projects start disabled. Turning a project off blocks new calls and leaves running tasks alone.
 
 **Upgrading from AgyShuttle or Codex Bridge?** Keep the folder name `codex-bridge`. Your project switches, settings, usage history, and the `codex_exec` tool name carry over. Check that the manifest is at `plugins\codex-bridge\plugin.json`.
 

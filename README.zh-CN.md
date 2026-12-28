@@ -12,25 +12,55 @@
   <a href="https://github.com/X-INside/AgyDex/releases/latest/download/AgyDex.zip">下载 AgyDex.zip</a> · <a href="README.md">English</a> · 简体中文 · <a href="LICENSE">MIT</a>
 </p>
 
-一次测试失败可能产生上万行日志，主会话真正需要的往往只有第一处错误、根因和复现命令。AgyDex 让 Antigravity 把排查过程交给 Codex，再拿着结果做判断。
+**把费时、占上下文的活交给 Codex，把主会话留给设计、审阅和关键决策。**
 
-两个模型**各自维护对话上下文，共用同一份项目文件**。主会话可以专注于算法设计、任务约定、独立审阅和关键决策，把大规模代码实现、数据处理、训练和评测交给 Codex。具体怎么做、返回什么，由调用方决定。
+要实现一整个模块、批量提取特征、跑数据管线，或是在远端做多卡训练和全量评测，就让 Antigravity **直接调用本机 Codex CLI**。从海量日志里定位问题、核验结果，也可以交给它。
+
+比如，测试失败后留下了上万行日志。你可以让 Codex 翻日志、查代码、复现问题，只带回第一处关键报错、根因和最小复现命令。主会话拿着这几条线索，就能独立核对代码，决定怎么修。
+
+两边**共用同一份项目文件，各自维护对话上下文**。主会话决定让 Codex 做什么、怎么做、带回什么。把长日志和反复试错的过程留在 Codex 那边，能节省主会话额度，也避免挤掉之前讨论过的设计细节。委派任务本身会消耗 Codex 账号的额度。
+
+这样，主会话可以先设计整体算法，约定接口、数据格式和验收标准。等 Codex 做完，再对照这些约定独立审阅代码和实验结果，决定下一步怎么走。
 
 ## Windows 快速安装
 
-首次安装和升级都可以直接下载 **[AgyDex.zip](https://github.com/X-INside/AgyDex/releases/latest/download/AgyDex.zip)**，无需 Git 或 npm 构建。GitHub 自动生成的 Source code 压缩包需要自行编译。
+需要支持插件的 Antigravity、可从 `PATH` 找到的 Node.js 22 或更高版本，以及已登录的 Codex CLI。账号需支持 `gpt-6.3-astra` 的 `xhigh` 和 `max` 推理档位。
 
-请先准备支持插件的 Antigravity、可从 `PATH` 找到的 Node.js 22 或更高版本，以及已登录的 Codex CLI。账号需支持 `gpt-6.3-astra` 的 `xhigh` 和 `max` 推理档位。
+### 方式一 · 让 Agent 安装（推荐）
+
+把下面整段复制给能联网、能操作本机文件的 Agent 即可。首次安装和升级都适用。
+
+```text
+请在这台 Windows 电脑上为当前用户安装或升级 Antigravity 插件 AgyDex。
+先检查 Node.js 22+、Codex CLI 和 codex login status。缺少依赖或需要登录时请告诉我。
+从以下地址下载预构建插件和校验文件，核对 SHA-256，不匹配就停止。
+https://github.com/X-INside/AgyDex/releases/latest/download/AgyDex.zip
+https://github.com/X-INside/AgyDex/releases/latest/download/AgyDex.zip.sha256
+
+确认没有正在运行的委派任务。升级前备份已有的 codex-bridge 插件目录。
+将 ZIP 直接解压到 "%USERPROFILE%\.gemini\config\plugins"，包内已有 codex-bridge 目录。
+保留现有设置和项目权限，不要替我开启项目或关闭当前会话。
+检查 codex-bridge 下的 plugin.json 和 dist\server.cjs。若有 agy 命令，用 PowerShell 验证插件。
+agy plugin validate --strict "$HOME\.gemini\config\plugins\codex-bridge"
+告诉我安装路径、插件版本和检查结果。无需发起模型请求。
+```
+
+### 方式二 · 手动安装
+
+下载 **[AgyDex.zip](https://github.com/X-INside/AgyDex/releases/latest/download/AgyDex.zip)** 即可，无需 Git 或 npm。GitHub 自动生成的 Source code 压缩包需要自行编译。
 
 1. 等正在执行的委派任务结束后退出 Antigravity。如果手动修改过插件目录里的文件，请先备份。
 2. 把 **AgyDex.zip** 解压到 `%USERPROFILE%\.gemini\config\plugins\`。压缩包内已有 `codex-bridge` 文件夹，升级时覆盖同名文件即可。
-3. 启动 Antigravity，在侧栏打开 **AgyDex → 项目权限**，开启目标项目。新项目默认关闭。关闭开关会阻止新任务，已运行的任务可以继续完成。
 
 第 2 步也可以在下载目录打开 PowerShell，执行以下命令。
 
 ```powershell
 Expand-Archive -LiteralPath .\AgyDex.zip -DestinationPath "$HOME\.gemini\config\plugins" -Force
 ```
+
+### 安装后开启项目
+
+无论使用哪种安装方式，保存当前工作后重启 Antigravity，在侧栏打开 **AgyDex → 项目权限**，开启目标项目。新项目默认关闭。关闭开关会阻止新任务，已运行的任务可以继续完成。
 
 **从 AgyShuttle 或 Codex Bridge 升级**时请保留 `codex-bridge` 目录名。项目开关、调用设置、用量记录和工具名 `codex_exec` 都会保留。安装后请确认清单文件位于 `plugins\codex-bridge\plugin.json`。
 
