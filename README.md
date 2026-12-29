@@ -89,6 +89,7 @@ codex exec --model {model} --effort {effort} --no-read-memories --disable apps -
 
 - **推理档位** · 同一任务升至 `max` 后不再降档。无法确认任务独立时也会使用 `max`。如果是全新的目标，可以在新对话第一条委派消息开头写「独立新任务：」，后面接具体目标。通过[身份检查](src/context.mjs)后才有机会使用 `xhigh`。仅新建对话不会重置[档位记录](src/effort.mjs)。
 - **上下文** · 默认每次启动临时会话，跳过 Codex 已保存的记忆，禁用 Codex Apps 和 Plugins。Codex 自身的配置、项目指令和单独配置的 MCP 服务仍可能生效。继续之前的工作时，请提供必要的结论或文件路径。
+- **长任务** · 从 v0.7.1 起，[AgyDex 的 MCP 配置](mcp_config.json)将 `bridge.timeoutSeconds` 设为 `-1`，关闭 Antigravity 对该服务的连接和单次工具调用超时。超过 3 分钟的任务可以继续运行，你仍可手动取消。升级后请重启 Antigravity，让新配置生效。
 - **执行权限** · 只为可信项目开启调用。Codex 可以直接改动工作区文件，默认命令由 CLI 自身决定沙箱、审批及网络行为。项目开关不会授予 SSH 权限，非交互执行时需要人工审批的操作可能失败。
 
 ## 侧栏面板

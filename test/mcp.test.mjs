@@ -12,6 +12,12 @@ const plugin = fileURLToPath(new URL('../', import.meta.url));
 const metadata = JSON.parse(fs.readFileSync(path.join(plugin,'plugin.json'),'utf8'));
 const mcp = JSON.parse(fs.readFileSync(path.join(plugin,'mcp_config.json'))).mcpServers.bridge;
 
+test('Antigravity runs codex_exec in the background without the default MCP deadline', () => {
+  // Zero restores the host default of 180 seconds. A negative value disables it.
+  assert.equal(mcp.timeoutSeconds, -1);
+  assert.equal(mcp.tools.codex_exec.background, 'always');
+});
+
 test('built plugin negotiates stdio, advertises tools and rejects extra flags, wrong projects and disabled calls', async () => {
   const home = fs.mkdtempSync(path.join(os.tmpdir(),'codex-bridge-home-'));
   const root = path.join(home,'project with spaces');
@@ -87,8 +93,6 @@ test('built plugin negotiates stdio, advertises tools and rejects extra flags, w
     assert.equal((await list())[0].enabled,true);
     assert.equal((await toggle(false)).structuredContent.projects[0].enabled,false);
     assert.equal((await list())[0].enabled,false);
-    assert.equal(mcp.tools.codex_exec.background,'always');
-    assert.equal(mcp.timeoutSeconds,undefined);
     assert.deepEqual(fs.readdirSync(root),[]);
   } finally {
     await client.close();

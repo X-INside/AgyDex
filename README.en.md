@@ -89,6 +89,7 @@ codex exec --model {model} --effort {effort} --no-read-memories --disable apps -
 
 - **Reasoning** · Once a task reaches `max`, follow-ups stay there. Uncertain task identity also selects `max`. For a genuinely separate goal, start a new conversation with the literal prefix `独立新任务：` followed by the goal. This makes `xhigh` eligible if the [identity checks](src/context.mjs) pass. A new chat alone does not reset the [effort history](src/effort.mjs).
 - **Context** · Each default invocation starts an ephemeral session, skips saved Codex memories, and disables Codex Apps and Plugins. Codex can still load its own configuration, workspace instructions, and independently configured MCP servers. Include relevant details or file paths for follow-ups.
+- **Long tasks** · Starting in v0.7.1, [AgyDex](mcp_config.json) sets `bridge.timeoutSeconds` to `-1`. This disables Antigravity’s connection and tool call timeouts for this MCP server. Tasks can run past three minutes and you can still cancel them manually. Restart Antigravity after upgrading to load the new configuration.
 - **Permissions** · Enable only projects you trust. Codex may change files in the working tree. The default template leaves sandbox, approval, and network behavior to Codex CLI. A project switch does not grant SSH access. Noninteractive operations that require approval may fail.
 
 ## Dashboard
