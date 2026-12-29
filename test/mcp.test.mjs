@@ -44,7 +44,7 @@ test('built plugin negotiates stdio, advertises tools and rejects extra flags, w
     assert.equal(meta['com.google.antigravity/ui'].entrypoints[0].title,'AgyDex');
     assert.ok(contents[0].text.includes('<h1>AgyDex</h1>'));
     assert.equal(contents[0].mimeType,'text/html;profile=mcp-app');
-    assert.ok(contents[0].text.includes('账号剩余额度'));
+    assert.ok(contents[0].text.includes('<h3>账号每周额度</h3>'));
     const open=await client.callTool({name:'open_codex_bridge',arguments:{}});
     assert.equal(metadata.displayName,'AgyDex');
     assert.deepEqual(open.structuredContent,{version:metadata.version});

@@ -29,7 +29,7 @@ test('custom user command is used at runtime, independent of description and pro
     project:{enabled:true,root:dir},prompt:'literal {effort} & "hello" --fake-flag',effort,
     context:{declaration:digest('new'),session:digest('one')}},dir);
   const first=JSON.parse((await run('max')).answer);
-  assert.deepEqual(first.args,['exec','--model','gpt-6.3-astra','--effort','max','--color','never']);
+  assert.deepEqual(first.args.slice(0,-3),['exec','--model','gpt-6.3-astra','--effort','max','--color','never']);
   assert.equal(first.prompt,'literal {effort} & "hello" --fake-flag');
   assert.equal(JSON.stringify(first).includes(custom.description),false);
   saveSettings({...defaults,revision:custom.revision},dir);
@@ -41,4 +41,20 @@ test('custom user command is used at runtime, independent of description and pro
   const bad=readSettings(dir);
   assert.equal(bad.invalid,true);
   assert.equal(saveSettings({...defaults,revision:bad.revision},dir).command,defaults.command);
+});
+
+test('custom commands preserve explicit output flags and stdout',async()=>{
+  const root=fs.mkdtempSync(path.join(dir,'explicit-'));
+  const cli={bin:process.execPath,prefix:[fileURLToPath(new URL('./fixture.mjs',import.meta.url))]};
+  for(const flags of [['--json'],['-o','reply.txt'],['--output-last-message=reply.txt']]) {
+    saveSettings({...readSettings(root),command:base+' '+flags.join(' ')},root);
+    const {answer}=await runTask({cli,project:{enabled:true,root},prompt:'explicit',effort:'max'},root);
+    let payload=answer;
+    if(flags[0]==='--json') {
+      const events=answer.trim().split('\n').map(s=>JSON.parse(s));
+      assert.equal(events.at(-1).type,'turn.completed');
+      payload=events.find(e=>e.type==='item.completed').item.text;
+    }
+    assert.deepEqual(JSON.parse(payload).args,['exec','--model','gpt-6.3-astra','--effort','max',...flags]);
+  }
 });

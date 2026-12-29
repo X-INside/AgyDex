@@ -24,8 +24,10 @@ test('exact CLI flags and literal long stdin and stdout',async()=>{
   const payload=JSON.parse(result.answer);
   assert.equal(payload.prompt,prompt);
   assert.equal(payload.cwd,root);
-  assert.deepEqual(payload.args,['exec','--model','gpt-6.3-astra','--effort','xhigh',
+  assert.deepEqual(payload.args.slice(0,-3),['exec','--model','gpt-6.3-astra','--effort','xhigh',
     '--no-read-memories','--disable','apps','--disable','plugins','--ephemeral','--skip-git-repo-check']);
+  assert.deepEqual(payload.args.slice(-3,-1),['--json','-o']);
+  assert.equal(fs.existsSync(payload.args.at(-1)),false,'temporary reply file must be removed');
   assert.ok(!result.answer.includes('internal-log'));
 });
 

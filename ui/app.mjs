@@ -6,7 +6,6 @@ const $=id=>document.getElementById(id);
 const put=(id,text)=>$(id).textContent=text;
 const esc=s=>String(s).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;');
 const number=n=>n==null?'—':n.toLocaleString('en-US',{maximumFractionDigits:6});
-const credit=n=>n==null?'—':number(n/1e6);
 const pad=n=>String(n).padStart(2,'0');
 function date(t,time=true) {
   const d=new Date(t);
@@ -22,7 +21,8 @@ function duration(t) {
 }
 const statuses={completed:'已完成',running:'执行中',failed:'失败',cancelled:'已取消',timeout:'超时',interrupted:'中断'};
 const reasons={max_locked:'同一任务已锁定 max',possible_continuation:'可能是先前任务的延续',unverified_context:'缺少可验证的会话信息',independence_unconfirmed:'无法确认是独立任务',confirmed_independent:'已确认独立任务'};
-const token=r=>r.total??(r.tokens?r.tokens.input+r.tokens.output:null);
+const token=r=>r.tokens?r.tokens.input+r.tokens.output:r.total??null;
+const measures={tokens:token,input:r=>r.tokens?.input??null,output:r=>r.tokens?.output??null};
 function sum(rows,fn) {
   const values=rows.map(fn).filter(n=>n!=null);
   return values.length?values.reduce((a,b)=>a+b,0):null;
@@ -49,10 +49,13 @@ function setTab(next) {
   $('status').hidden=tab!=='records';
   put('recordTitle',tab==='usage'?'最近调用':'调用记录');
   if(tab==='policy'&&!policy) readPolicy();
+  if(tab==='usage'||tab==='records') local();
   draw();
 }
 function quota(data={}) {
-  const limits=data.limits||[];
+  const all=data.limits||[];
+  const weekly=all.filter(l=>l.minutes===10080);
+  const limits=weekly.length?weekly:all;
   put('updated',limits.length?'额度更新于 '+date(data.updated).split(' ')[1]:'');
   if(!limits.length) {
     put('limits',data.error==='policy'?'请检查本机插件配置。':data.error==='cli'?'未找到 Codex CLI。':'暂时无法读取额度，请检查 Codex 登录和网络后刷新。');
@@ -60,7 +63,7 @@ function quota(data={}) {
   }
   $('limits').innerHTML=limits.map(({left,minutes:m,reset})=>{
     const label=m===10080?'每周':m===1440?'每日':m && m%60===0?m/60+' 小时':m?m+' 分钟':'当前';
-    return '<div class="window"><div class="ring"><svg viewBox="0 0 100 100" aria-hidden="true"><g fill="none" stroke-width="8"><circle cx="50" cy="50" r="44" stroke="var(--line)"/><circle cx="50" cy="50" r="44" stroke="var(--'+(left<15?'warn':'green')+')" pathLength="100" stroke-dasharray="'+left+' 100" stroke-linecap="'+(left?'round':'butt')+'"/></g></svg><b>'+number(left)+'%</b></div><div><b>'+label+'额度</b><small>'+(reset?date(reset)+' 重置':'未返回重置时间')+'</small></div></div>';
+    return '<div class="window"><div class="ring"><svg viewBox="0 0 100 100" aria-hidden="true"><g fill="none" stroke-width="8"><circle cx="50" cy="50" r="44" stroke="var(--line)"/><circle cx="50" cy="50" r="44" stroke="var(--'+(left<15?'warn':'green')+')" pathLength="100" stroke-dasharray="'+left+' 100" stroke-linecap="'+(left?'round':'butt')+'"/></g></svg><b>'+number(left)+'%</b></div><div><b>'+label+'额度</b><small>'+(reset?'已用 '+number(100-left)+'% · '+date(reset)+' 重置':'未返回重置时间')+'</small></div></div>';
   }).join('');
 }
 function plot(records) {
@@ -75,11 +78,11 @@ function plot(records) {
   if(months) first.setDate(1);
   for(let d=first;d<=now && groups.size<120;months?d.setMonth(d.getMonth()+1):d.setDate(d.getDate()+1)) groups.set(key(d),[]);
   for(const r of records) groups.get(key(new Date(r.start)))?.push(r);
-  const data=[...groups].map(([label,rs])=>[label,mode==='calls'?rs.length:!rs.length?0:sum(rs,mode==='tokens'?token:r=>r.micros)]);
+  const data=[...groups].map(([label,rs])=>[label,mode==='calls'?rs.length:!rs.length?0:sum(rs,measures[mode])]);
   const max=Math.max(1,...data.map(([,v])=>v||0));
   $('bars').replaceChildren(...data.map(([k,n])=>{
     const b=document.createElement('button');
-    const desc=k+'   '+(mode==='micros'?credit(n):number(n))+' '+$('measure').selectedOptions[0].text;
+    const desc=k+'   '+number(n)+' '+$('measure').selectedOptions[0].text;
     b.setAttribute('aria-label',desc);
     b.onfocus=b.onmouseenter=b.onclick=()=>put('legend',desc);
     b.innerHTML='<span style="height:'+(n?Math.max(3,n/max*100):0)+'%"></span>';
@@ -90,13 +93,15 @@ function plot(records) {
 function draw() {
   const from=cutoff();
   const selected=rows.filter(r=>r.start>=from&&(!$('project').value||r.project===$('project').value));
-  const n=selected.length, known=selected.filter(r=>r.micros!==null).length;
-  put('credit',credit(sum(selected,r=>r.micros)));
-  put('coverage',!loaded?'正在读取本机记录…':!n?'首次调用后显示估算积分':known?'已计入 '+known+' / '+n+' 次调用的积分明细':selected.some(r=>r.creditStatus==='pending')?'积分待同步，可稍后刷新':'Codex 未提供这些调用的积分明细');
-  put('calls',loaded?number(n):'—');
+  const n=selected.length;
   const measured=selected.filter(r=>token(r)!=null).length;
-  put('tokens',number(sum(selected,token))+(measured && measured<n?' *':''));
-  if(measured && measured<n) $('coverage').append(' · * Token 仅覆盖 '+measured+' 次');
+  const split=selected.filter(r=>r.tokens).length;
+  put('tokens',number(sum(selected,token)));
+  put('coverage',!loaded?'正在读取本机记录…':!n?'首次调用后显示 Token 用量':!measured?'Codex 未提供这些调用的 Token 用量':
+    '输入 / 输出已计入 '+split+' / '+n+' 次调用'+(measured>split?'，另有 '+(measured-split)+' 次仅有总数':''));
+  put('calls',loaded?number(n):'—');
+  put('input',number(sum(selected,measures.input)));
+  put('output',number(sum(selected,measures.output)));
   put('duration',duration(sum(selected,r=>r.end?r.end-r.start:null)));
   plot(selected);
   const filter=tab==='usage'?'':$('status').value;
@@ -115,12 +120,12 @@ function draw() {
     return;
   }
   const cells=values=>values.map(v=>'<span>'+esc(v)+'</span>').join('');
-  $('log').innerHTML='<div class="grid heading">'+cells(['时间','项目','类型 / 档位','状态','Token','Credits',''])+'</div>'+items.slice(page*size,(page+1)*size).map(r=>{
+  $('log').innerHTML='<div class="grid heading">'+cells(['时间','项目','类型 / 档位','状态','输入 Token','输出 Token',''])+'</div>'+items.slice(page*size,(page+1)*size).map(r=>{
     const t=r.tokens;
-    return '<details><summary class="grid">'+cells([date(r.start),r.project,(r.mode==='exec'?'执行':r.mode==='edit'?'修改':'审查')+' · '+r.effort,statuses[r.status],number(token(r)),credit(r.micros),'⌄'])+'</summary><div class="breakdown">'+
+    return '<details><summary class="grid">'+cells([date(r.start),r.project,(r.mode==='exec'?'执行':r.mode==='edit'?'修改':'审查')+' · '+r.effort,statuses[r.status],number(t?t.input:null),number(t?t.output:null),'⌄'])+'</summary><div class="breakdown">'+
       cells(['状态 '+statuses[r.status],'耗时 '+duration(r.end?r.end-r.start:null),'档位 '+r.requested+' → '+r.effort,reasons[r.reason],
         ...(t?['输入 '+number(t.input),'其中缓存 '+number(t.cached),'输出 '+number(t.output),'推理 '+number(t.reasoning)]:['总 Token '+number(token(r))]),
-        ...(r.commands==null?[]:['命令 '+r.commands+' 条']),r.micros!=null?credit(r.micros)+' Credits':r.creditStatus==='pending'?'积分待同步':'积分未返回'])+'</div></details>';
+        ...(r.commands==null?[]:['命令 '+r.commands+' 条'])])+'</div></details>';
   }).join('');
 }
 async function read(view) {
@@ -276,7 +281,6 @@ async function refresh() {
     if(tab==='policy') await readPolicy();
     await local();
     quota(await read('account').catch(()=>({})));
-    if(rows.some(r=>r.creditStatus==='pending')) await local();
   } finally {$('refresh').disabled=false;}
 }
 document.querySelectorAll('[data-tab]').forEach(el=>el.onclick=()=>setTab(el.dataset.tab));

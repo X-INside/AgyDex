@@ -2,7 +2,8 @@ import fs from 'node:fs';
 import path from 'node:path';
 import {registerAppResource,registerAppTool,RESOURCE_MIME_TYPE} from '@modelcontextprotocol/ext-apps/server';
 import {z} from 'zod';
-import {history,syncQuota} from './usage.mjs';
+import {history} from './usage.mjs';
+import {queryQuota} from './quota.mjs';
 import {readConfig,MODEL} from './policy.mjs';
 import {locate,inspectCLI} from './cli.mjs';
 import {projects,switchProject} from './projects.mjs';
@@ -65,7 +66,7 @@ export function dashboard(server,updateDescription) {
         return result({version,login,compatible:!missing.length,model:MODEL});
       } catch {return result({error:'cli'});}
     }
-    pending??=syncQuota(cli).finally(()=>{pending=null;});
+    pending??=queryQuota(cli).then(({limits})=>({limits,updated:Date.now()})).finally(()=>{pending=null;});
     return result(await pending);
   });
 }

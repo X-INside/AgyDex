@@ -77,7 +77,7 @@ Expand-Archive -LiteralPath .\AgyDex.zip -DestinationPath "$HOME\.gemini\config\
 }
 ```
 
-插件通过标准输入原样传递 `prompt`，不追加指令，也不自动转发整段 Antigravity 对话。成功时直接返回 CLI 的标准输出。需要特定格式时，在任务中说明即可。真实委派使用本机登录的 Codex 账号，会消耗模型额度。
+插件通过标准输入原样传递 `prompt`，不追加指令，也不自动转发整段 Antigravity 对话。默认只把 Codex 的最终回复带回主会话。需要特定格式时，在任务中说明即可。真实委派使用本机登录的 Codex 账号，会消耗模型额度。
 
 ## 实际执行方式
 
@@ -104,7 +104,9 @@ codex exec --model {model} --effort {effort} --no-read-memories --disable apps -
 
 工具描述帮助主会话模型判断何时委派，不会附加到传给 Codex CLI 的提示词中。[命令编辑器](src/settings.mjs)接受一条 `codex exec` 命令，必须保留 `--model {model}` 和 `--effort {effort}` 各一次。参数直接传给程序，不经过 Shell。保存后，下一次任务使用新命令。
 
-Credits 来自 Codex 对相应线程的估算。临时会话有时拿不到明细，此时显示「—」。插件不会根据账号额度的变化推算某次调用的费用。
+从 v0.7.2 起，面板按项目和日期统计输入、输出及总 Token，取代 Credits 估算。输入已包含缓存部分，总量按输入加输出计算。只有总数的旧记录仍计入合计，缺少的明细显示为「—」。账号额度优先显示每周剩余量，涵盖所有客户端。
+
+默认执行时，AgyDex 追加 `--json -o <临时文件>`，从 CLI 事件流读取用量，从临时文件读取最终回复，随后清理文件。自定义命令若已指定 `--json`、`-o` 或 `--output-last-message`，插件保留原始标准输出，不重复追加参数。此时仅在 CLI 报告总数时记录总量。
 
 ## 常见问题
 

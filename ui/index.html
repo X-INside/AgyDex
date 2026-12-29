@@ -16,14 +16,14 @@
 <path stroke-width="4" d="M142 123V21M290 114V49"/>
 <path d="M21 110v7m18-11v10m18-15v14m18-21v20m18-30v29m18-43v42m17-64v63m31-57v56m18-36v35m18-23v22m18-15v14m18-14v13m18-20v19m18-29v28m13-39v38m25-31v30m16-18v17M94 127h76m-36 7h50m70-16h75m-29 6h54m-293 8h20"/>
 </g></svg>
-<div class="row label">预估消耗 <span class="tag">仅本插件</span></div>
-<div class="total"><strong id="credit">—</strong> Credits</div>
+<div class="row label">Token 用量 <span class="tag">仅本插件</span></div>
+<div class="total"><strong id="tokens">—</strong> Token</div>
 <small id="coverage">正在读取本机记录…</small>
-<div class="numbers"><div><small>调用次数</small><b id="calls">—</b></div><div><small>总 Token</small><b id="tokens">—</b></div><div><small>累计耗时</small><b id="duration">—</b></div></div>
+<div class="numbers"><div><small>调用次数</small><b id="calls">—</b></div><div><small>输入 Token</small><b id="input">—</b></div><div><small>输出 Token</small><b id="output">—</b></div><div><small>累计耗时</small><b id="duration">—</b></div></div>
 </article>
-<article class="quota"><div class="between"><h3>账号剩余额度</h3><span class="tag">全部客户端</span></div><div id="limits" aria-live="polite">正在同步 Codex…</div><small>包含桌面端和 CLI 等渠道，独立于左侧筛选。</small></article>
+<article class="quota"><div class="between"><h3>账号每周额度</h3><span class="tag">全部客户端</span></div><div id="limits" aria-live="polite">正在同步 Codex…</div><small>包含桌面端和 CLI 等渠道，独立于左侧筛选。</small></article>
 </div>
-<article id="chart" hidden><div class="between"><h3>用量趋势</h3><select id="measure" aria-label="趋势指标"><option value="tokens">Token</option><option value="calls">调用次数</option><option value="micros">Credits</option></select></div><div id="bars"></div><small id="legend"></small></article>
+<article id="chart" hidden><div class="between"><h3>用量趋势</h3><select id="measure" aria-label="趋势指标"><option value="tokens">总 Token</option><option value="input">输入 Token</option><option value="output">输出 Token</option><option value="calls">调用次数</option></select></div><div id="bars"></div><small id="legend"></small></article>
 </section>
 <section id="records">
 <div class="between"><h2 id="recordTitle">最近调用</h2><button id="more" class="link">查看全部 <span>→</span></button><select id="status" aria-label="按状态筛选" hidden><option value="">全部状态</option><option value="completed">已完成</option><option value="running">执行中</option><option value="other">未完成</option></select></div>
@@ -49,7 +49,7 @@
 </article>
 </section>
 <section id="policy" hidden><h2>运行策略</h2><article id="details"></article>
-<h2>统计说明</h2><article class="notes"><p>从 0.4.0 起，本机记录通过插件发起的任务。连接检查、打开面板和刷新额度都不会调用模型。日期按任务开始时的本地时间统计。</p><p>Credits 是 Codex 按线程返回的估算积分。缺少明细时显示「—」，部分返回时仅合计已返回的数值。账号剩余百分比包含其他客户端的使用，不能直接折算为插件消耗。</p><p>总 Token 取自 Codex CLI 的用量报告。没有分项统计时只显示总数。失败和中止的任务也可能产生费用。</p><p>用量记录在本机保存项目文件夹名、时间、档位、状态、用量和用于查询积分的 Codex 线程标识。不会保存任务内容和回复。</p></article></section>
+<h2>统计说明</h2><article class="notes"><p>从 0.4.0 起，本机记录通过插件发起的任务。连接检查、打开面板和刷新额度都不会调用模型。日期按任务开始时的本地时间统计。</p><p>总 Token 为输入与输出之和（输入含缓存），取自 Codex CLI 的用量事件。早期记录只有总数时，输入和输出显示「—」。账号额度百分比包含其他客户端的使用，不能直接折算为插件消耗。失败和中止的任务也可能产生用量。</p><p>用量记录在本机保存项目文件夹名、时间、档位、状态和 Token 用量。不会保存任务内容和回复。</p></article></section>
 <footer><span class="row"><i></i>gpt-6.3-astra</span><span>xhigh / max</span><button id="accessLink" class="link">项目权限 →</button></footer>
 </main>
 <script>/*app*/</script></body></html>

@@ -77,7 +77,7 @@ You can also describe the task in plain language. AgyDex exposes one delegation 
 }
 ```
 
-The plugin passes `prompt` through standard input without adding instructions or forwarding the full Antigravity chat. On success it returns the CLI's standard output. The caller controls the response format. Actual delegations use your Codex account and can consume quota.
+The plugin passes `prompt` through standard input without adding instructions or forwarding the full Antigravity chat. By default, only the final Codex reply goes back to the main conversation. The caller controls the response format. Actual delegations use your Codex account and can consume quota.
 
 ## What runs
 
@@ -104,7 +104,9 @@ codex exec --model {model} --effort {effort} --no-read-memories --disable apps -
 
 The tool description helps the main model decide when to delegate. AgyDex never adds it to the prompt sent to Codex CLI. The [command editor](src/settings.mjs) takes one `codex exec` command with exactly one `--model {model}` and one `--effort {effort}`. Arguments are passed directly without a shell. Changes apply to subsequent calls.
 
-Credits are estimates for matching Codex threads. A dash means no estimate was available, which can happen for ephemeral sessions. The plugin does not infer its own cost from changes in account quota.
+Starting in v0.7.2, the dashboard replaces estimated credits with input, output, and total tokens by project and date. Input includes cached tokens. Total equals input plus output. Older records with only a total still count toward the sum. A dash means the breakdown is unavailable. Account quota covers all clients and prioritizes the weekly window.
+
+By default, AgyDex appends `--json -o <temp file>`, reads usage from CLI events, and retrieves the final reply from the temporary file before removing it. If a custom command already sets `--json`, `-o`, or `--output-last-message`, AgyDex preserves the original standard output and adds no extra flags. In that case it records only the total when the CLI reports one.
 
 ## Troubleshooting
 

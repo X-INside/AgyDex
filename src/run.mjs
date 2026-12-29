@@ -1,5 +1,7 @@
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
+import { randomUUID } from 'node:crypto';
 import { spawn, spawnSync } from 'node:child_process';
 import { commandArgs, system32 } from './cli.mjs';
 import { policyDir, reserveEffort, stateFile } from './effort.mjs';
@@ -90,12 +92,17 @@ export async function runTask({cli,project,prompt,effort,context,model,signal}, 
   const selection=await choose({root:project.root,task:prompt,effort,context,model},dir,signal);
   signal?.throwIfAborted();
   const args=commandArgs(cli,selection,settings.command);
+  // Ask Codex for a JSONL event stream so input and output tokens are reported separately.
+  // A custom command that already sets --json or -o keeps the plain stdout behaviour.
+  const structured=!args.some(a=>a==='--json'||a==='-o'||a==='--output-last-message'||a.startsWith('--output-last-message='));
+  const answerFile=path.join(os.tmpdir(),'agydex-'+randomUUID()+'.txt');
+  if(structured) args.push('--json','-o',answerFile);
   return new Promise((resolve,reject)=>{
     const child=spawn(cli.bin,args,{cwd:project.root,stdio:['pipe','pipe','pipe'],
       shell:false,windowsHide:true,detached:!windows});
     const usage=meter(dir,project.root,'exec',selection,Date.now());
     const log=diagnostics(usage);
-    let answer='',stopped='',failure='';
+    let answer='',stopped='',failure='',lines='',message='';
     const stop=reason=>{
       if(stopped) return;
       stopped=reason;
@@ -104,13 +111,33 @@ export async function runTask({cli,project,prompt,effort,context,model,signal}, 
     const abort=()=>stop('Cancelled by the client.');
     active.add(stop);
     signal?.addEventListener('abort',abort,{once:true});
-    child.stdout.setEncoding('utf8').on('data',s=>{answer+=s;});
+    // In structured mode stdout is a JSONL event stream; the answer comes from the last-message file.
+    const events=line=>{
+      let e;
+      try { e=JSON.parse(line); } catch { return; }
+      usage.event(e);
+      if(e?.type==='item.completed' && e.item?.type==='agent_message' && typeof e.item.text==='string') message=e.item.text;
+    };
+    child.stdout.setEncoding('utf8').on('data',s=>{
+      if(!structured) { answer+=s; return; }
+      lines+=s;
+      if(lines.length>8*1024*1024) lines='';
+      const parts=lines.split('\n');
+      lines=parts.pop();
+      parts.forEach(events);
+    });
     child.stderr.setEncoding('utf8').on('data',s=>log.read(s));
     child.once('error',e=>{failure='Cannot start Codex CLI: '+e.code;});
     child.stdin.on('error',e=>{if(e.code!=='EPIPE') failure='Codex stdin: '+e.code;});
     child.once('close',code=>{
       active.delete(stop);
       signal?.removeEventListener('abort',abort);
+      if(structured) {
+        if(lines.trim()) events(lines);
+        answer=message;
+        try { answer=fs.readFileSync(answerFile,'utf8'); } catch {}
+        try { fs.unlinkSync(answerFile); } catch {}
+      }
       const detail=log.finish();
       const ok=!stopped && !failure && code===0;
       usage.finish(stopped?'cancelled':ok?'completed':'failed',null);

@@ -3,7 +3,7 @@ import path from 'node:path';
 import {randomUUID} from 'node:crypto';
 import {z} from 'zod';
 import {policyDir} from './effort.mjs';
-import {queryQuota,uuid} from './quota.mjs';
+import {uuid} from './quota.mjs';
 
 const count=z.number().int().safe().nonnegative();
 const record=z.object({
@@ -12,7 +12,7 @@ const record=z.object({
   reason:z.enum(['unverified_context','max_locked','possible_continuation','independence_unconfirmed','confirmed_independent']),
   status:z.enum(['running','completed','failed','cancelled','timeout','interrupted']),
   thread:z.string().regex(uuid).nullable(), tokens:z.object({input:count,output:count,cached:count.nullable(),reasoning:count.nullable()}).nullable(),
-  micros:count.nullable(), checked:count, attempts:count, commands:count.nullable(),total:count.optional(),pid:count.optional(),
+  commands:count.nullable(),total:count.optional(),pid:count.optional(),
 });
 function write(file,data) {
   const temp=file+'.'+randomUUID()+'.tmp';
@@ -32,7 +32,7 @@ export function meter(dir,root,mode,selection,start) {
   const file=path.join(folder,randomUUID()+'.json');
   const data={project:path.basename(root).slice(0,256),mode,start,pid:process.pid,end:null,commands:0,effort:selection.effort,
     requested:selection.requested_effort,reason:selection.effort_reason,status:'running',
-    thread:null,tokens:null,micros:null,checked:0,attempts:0};
+    thread:null,tokens:null};
   try {fs.mkdirSync(folder,{recursive:true,mode:0o700});write(file,data);} catch {}
   return {
     total(n) { if(integer(n)!==null) data.total=n; },
@@ -74,7 +74,7 @@ function load(dir) {
     }
   } catch(e) { if(e.code!=='ENOENT') skipped++; }
   const seen=new Set();
-  const unique=rows.sort((a,b)=>Number(b.micros!==null)-Number(a.micros!==null)||b.start-a.start).filter(row=>{
+  const unique=rows.sort((a,b)=>b.start-a.start).filter(row=>{
     if(!row.thread) return true;
     if(seen.has(row.thread)) {skipped++;return false;}
     seen.add(row.thread);
@@ -85,25 +85,5 @@ function load(dir) {
 
 export function history(dir=policyDir) {
   const {rows,skipped}=load(dir);
-  return {skipped,rows:rows.map(({file,thread,pid,attempts,checked,...r})=>({
-    ...r,creditStatus:r.micros!==null?'ready':!thread||attempts>=5?'unavailable':'pending'
-  }))};
-}
-
-export async function syncQuota(cli,dir=policyDir,query=queryQuota) {
-  const due=load(dir).rows.filter(r=>r.status!=='running' && r.thread && r.micros===null &&
-    r.attempts<5 && Date.now()-r.checked>=[0,60,300,3600,86400][r.attempts]*1000)
-    .sort((a,b)=>a.attempts-b.attempts).slice(0,8);
-  const {limits,usage}=await query(cli,due.map(r=>r.thread));
-  for(const {file,...r} of due) {
-    if(!usage.has(r.thread)) continue;
-    const micros=usage.get(r.thread);
-    if(micros===null && !limits.length) continue;
-    // Another open dashboard may already have filled in the same row.
-    try {
-      if(JSON.parse(fs.readFileSync(file,'utf8')).micros!==null) continue;
-      write(file,{...r,micros,attempts:r.attempts+1,checked:Date.now()});
-    } catch {}
-  }
-  return {limits,updated:Date.now()};
+  return {skipped,rows:rows.map(({file,thread,pid,...r})=>r)};
 }

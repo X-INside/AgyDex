@@ -12,17 +12,10 @@ export function windows(result) {
       minutes:Number.isSafeInteger(v.windowDurationMins)?v.windowDurationMins:null,
       reset:Number.isSafeInteger(v.resetsAt)?v.resetsAt*1000:null}));
 }
-export function credits(threadId,result) {
-  const t=result?.threadUsage;
-  const n=t?.estimatedUsageCreditsMicros;
-  return t?.threadId===threadId && Number.isSafeInteger(n) && n>=0 ? n : null;
-}
-
 // Fixed, read-only RPC vocabulary. No thread or turn is ever created by the UI.
-export function queryQuota(cli,ids=[],timeout=14000) {
-  const threads=[...new Set(ids.filter(x=>typeof x==='string' && uuid.test(x)))].slice(0,8);
+export function queryQuota(cli,timeout=14000) {
   return new Promise(resolve=>{
-    const out={limits:[],usage:new Map()};
+    const out={limits:[]};
     const child=spawn(cli.bin,[...cli.prefix,'app-server','--stdio','--disable','apps','--disable','plugins'],{
       env:childEnv(),cwd:os.homedir(),windowsHide:true,stdio:['pipe','pipe','ignore'],shell:false});
     let done=false, buffer='';
@@ -51,12 +44,7 @@ export function queryQuota(cli,ids=[],timeout=14000) {
         if(error || !result) return finish();
         send('initialized',{});
         send('account/rateLimits/read',{},2);
-        threads.forEach((threadId,i)=>send('account/usage/read',{threadId},3+i));
       } else if(id===2) out.limits=windows(result);
-      else {
-        const thread=threads[id-3];
-        out.usage.set(thread,credits(thread,result));
-      }
       if(!pending.size) finish();
     }
     child.on('error',finish).on('close',finish);
