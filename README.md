@@ -16,6 +16,8 @@
 
 **AgyDex 是帮助 Antigravity 调用 Codex CLI 的插件。** 主会话模型通过 `codex_exec` 委派任务，AgyDex 启动本机 Codex CLI，由 GPT 执行任务，再把结果带回主会话。两边共享项目文件，对话上下文彼此独立。
 
+**原生异步协作。** AgyDex 借鉴了 Antigravity 原生 [Swarm](https://antigravity.google/docs/swarm/) 的协作模式，直接复用 Antigravity 的[后台任务](https://antigravity.google/docs/mcp/)与自动唤醒机制。Gemini 可以同时调度多个 Codex CLI 任务，继续与你交流或处理其他工作。每个任务完成后，结果自动回传主会话，无需阻塞等待或主动轮询，也无需开启 Swarm。
+
 AgyDex 通过默认的工具描述告诉 Gemini，遇到大规模代码实现、反复调试，或是要从海量日志里排查问题、核验结果时，可以直接把这些脏活交给 GPT。主会话可以只要求返回关键结果，避免大量中间输出撑满上下文，节省主会话额度。**把宝贵的上下文留给顶层算法设计、契约制定、对代码和结果的独立审阅，以及关键决策。**
 
 ## 会话里的异步任务

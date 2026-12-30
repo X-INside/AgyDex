@@ -16,6 +16,8 @@
 
 **AgyDex is a plugin that lets Antigravity call Codex CLI.** When the main model delegates a task through `codex_exec`, AgyDex launches your local Codex CLI to run the task with GPT and brings the result back to the main conversation. The two sessions share project files and keep separate conversation histories.
 
+**Native asynchronous collaboration.** Inspired by how Antigravity’s [Swarm](https://antigravity.google/docs/swarm/) coordinates work, AgyDex uses Antigravity’s built-in [background tasks](https://antigravity.google/docs/mcp/) and automatic wake-ups. Gemini can delegate several Codex CLI tasks in parallel and keep chatting with you or working on something else. As each task finishes, its result returns automatically to the main conversation. Gemini doesn’t need to wait or poll for updates, and you don’t need to enable Swarm.
+
 The default tool description tells Gemini when to hand the heavy lifting to GPT, from large implementation tasks and repeated debugging to tracking down failures and verifying results in noisy logs. Asking for only the key findings saves quota and keeps intermediate output from filling the main context window. **Keep that context for high-level algorithm design, defining contracts, independently reviewing code and results, and making key decisions.**
 
 ## Asynchronous tasks in the conversation
