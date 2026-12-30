@@ -54,7 +54,9 @@ Download the prebuilt plugin and its checksum from these URLs. Verify SHA-256 an
 https://github.com/X-INside/AgyDex/releases/latest/download/AgyDex.zip
 https://github.com/X-INside/AgyDex/releases/latest/download/AgyDex.zip.sha256
 
-Check that no delegated task is running. Back up any existing codex-bridge plugin folder before updating.
+If the installed codex-bridge contains scripts\hot-update.ps1, use that script with -Zip and the official archive.
+On success, check active.version with -Status and stop. On failure, report the error without replacing files or restarting.
+For first installs and migration from older versions, check for running or queued tasks. Back up the plugin before updating.
 Extract the ZIP into "%USERPROFILE%\.gemini\config\plugins". It already contains the codex-bridge folder.
 Keep my settings and permissions. Do not enable projects or close my current session.
 Check plugin.json and dist\server.cjs under codex-bridge. If agy is available, validate in PowerShell.
@@ -74,6 +76,20 @@ If you prefer PowerShell, run this command from the folder containing the downlo
 ```powershell
 Expand-Archive -LiteralPath .\AgyDex.zip -DestinationPath "$HOME\.gemini\config\plugins" -Force
 ```
+
+### Update while tasks are running
+
+If you have the stable entry point, download `AgyDex.zip` and `AgyDex.zip.sha256` from a trusted release into one directory. From there, run your installed script.
+
+```powershell
+$update = "$HOME\.gemini\config\plugins\codex-bridge\scripts\hot-update.ps1"
+& $update -Zip .\AgyDex.zip
+& $update -Status
+```
+
+The script checks the checksum, compatibility, tools and UI resources before switching. Check `active.version` for new work and `entry` for the fixed launcher version. Use `& $update -Rollback` to switch new work back to the previous version. Existing cards, queued work and running tasks stay on their original backend. Write locks last until the CLI exits. Old backends retire once their work finishes and cached replies expire. Reopen a view to pick up new styling.
+
+If the script is missing or the launcher, hooks or tool protocol are incompatible, wait for tasks to finish and use the manual installation steps above. Overwriting the plugin, restarting MCP or exiting Antigravity can interrupt work. Updates store separate runtimes per installation in `~/.gemini/config/codex-bridge-state/runtimes/`. Use trusted packages. A matching checksum only verifies file integrity.
 
 ### Enable a project after installation
 

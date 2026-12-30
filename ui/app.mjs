@@ -305,6 +305,13 @@ function drawLog(selected,overview) {
 async function read(view,extra={}) {
   const result=await app.callServerTool({name:'codex_bridge_stats',arguments:{view,...extra}});
   if(result.isError||!result.structuredContent) throw Error('stats');
+  const runtime=result._meta?.agydexRuntime;
+  if(runtime?.version) {
+    for(const id of ['version','policyVersion']){
+      put(id,'v'+runtime.version);
+      $(id).title=runtime.previous.length?'仍在服务旧任务或保留回复的版本：'+runtime.previous.join('、'):'当前运行版本';
+    }
+  }
   return result.structuredContent;
 }
 function warning(msg='') {put('warning',msg);$('warning').hidden=!msg;}

@@ -2,7 +2,7 @@
   "mcpServers": {
     "bridge": {
       "command": "node",
-      "args": ["${PLUGIN_ROOT}/dist/server.cjs"],
+      "args": ["${PLUGIN_ROOT}/dist/entry.cjs"],
       "timeoutSeconds": -1,
       "tools": {
         "codex_card": {"eager": true, "background": "off"},

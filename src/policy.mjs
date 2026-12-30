@@ -52,7 +52,7 @@ export function directory(p) {
 export function localPluginRoot(plugin) {
   if (!plugin) return null;
   const folder = path.resolve(plugin, '..');
-  if (path.basename(folder) !== 'plugins' || path.basename(path.dirname(folder)) !== '.agents') return null;
+  if (path.basename(folder) !== 'plugins' || !['.agents','_agents'].includes(path.basename(path.dirname(folder)))) return null;
   return directory(path.resolve(folder, '../..'));
 }
 

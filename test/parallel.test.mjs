@@ -13,6 +13,9 @@ import {digest,stateFile} from '../src/effort.mjs';
 import {tryLock} from '../src/lock.mjs';
 import {readSettings,saveSettings} from '../src/settings.mjs';
 import {preflight} from '../scripts/check-upgrade.mjs';
+import {execFile} from 'node:child_process';
+import {promisify} from 'node:util';
+import {describe} from '../src/releases.mjs';
 
 const plugin=fileURLToPath(new URL('../',import.meta.url));
 const worker=new URL('./queue-worker.mjs',import.meta.url).href;
@@ -49,7 +52,7 @@ async function setup(t,maxConcurrent=3) {
   async function open(inline=true) {
     const client=new Client({name:'test-host',version:'1'},{capabilities:inline?
       {extensions:{'io.modelcontextprotocol/ui':{mimeTypes:['text/html;profile=mcp-app']}}}:{}});
-    const transport=new StdioClientTransport({command:process.execPath,args:[path.join(plugin,'dist/server.cjs')],
+    const transport=new StdioClientTransport({command:process.execPath,args:[path.join(plugin,'dist/entry.cjs')],
       cwd:home,env:{HOME:home,USERPROFILE:home,CODEX_HOME:path.join(home,'.codex'),PLUGIN_ROOT:plugin},stderr:'pipe'});
     transport.stderr.resume();
     await client.connect(transport);
@@ -82,12 +85,75 @@ async function setup(t,maxConcurrent=3) {
         assert.fail(e.message+' '+JSON.stringify({last,result,queue:(await stats('activity','')).queue}));
       }
     }
-    return {client,call,launch,state,status,stats,enable};
+    return {client,call,launch,state,status,stats,enable,signed};
   }
   const a=await open();
   await a.enable(true);
-  return {a,open,openGate,start,get,exists,dir,project,session,limit};
+  return {a,open,openGate,start,get,exists,dir,project,session,limit,home};
 }
+
+test('hot update pins cards, replies and write locks across versions and rollback',async t=>{
+  const {a,home,open,dir,start,openGate,exists,get}=await setup(t);
+  const other=await open(false);
+  const candidate=path.join(home,'candidate');
+  const current=describe(plugin).version;
+  const next='1.0.2099010101';
+  for(const rel of ['plugin.json','mcp_config.json','hooks.json','skills/delegate-codex/SKILL.md',
+    'dist/entry.cjs','dist/server.cjs','dist/THIRD-PARTY.txt','dist/card.html','dist/app.html']){
+    const file=path.join(candidate,rel);
+    fs.mkdirSync(path.dirname(file),{recursive:true});
+    const content=fs.readFileSync(path.join(plugin,rel),'utf8');
+    fs.writeFileSync(file,content.replaceAll(current,next));
+  }
+  const manifest=path.join(candidate,'dist/runtime.json');
+  const seal=()=>fs.writeFileSync(manifest,JSON.stringify(describe(candidate)));
+  const admin=async(...args)=>JSON.parse((await promisify(execFile)(process.execPath,
+    [path.join(plugin,'dist/entry.cjs'),...args],{cwd:home,windowsHide:true,
+      env:{...process.env,HOME:home,USERPROFILE:home}})).stdout);
+  const active=async client=>(await client.call('open_codex_bridge')).structuredContent.version;
+  const usage=job=>JSON.parse(fs.readFileSync(path.join(dir,'usage',job.prepared.structuredContent.callId+'.json')));
+  const answer=async job=>(await a.call('codex_card_result',{view:job.view,key:job.prepared._meta.resultKey})).structuredContent.answer;
+  assert.equal(await active(other),current);
+  seal();
+  const cli=path.join(candidate,'dist/server.cjs');
+  const valid=fs.readFileSync(cli);
+  fs.writeFileSync(cli,'process.exit(1)');
+  await assert.rejects(admin('update',candidate)); // damaged archive
+  seal();
+  await assert.rejects(admin('update',candidate)); // failed probe
+  assert.equal((await admin('status')).active.version,current);
+  fs.writeFileSync(cli,valid);
+  seal();
+  const slow=await a.launch({name:'slow',gate:'finish',tail:'exit',increment:true},['counter']);
+  await start('slow');
+  const prepared=await a.call('codex_card',a.signed('card',{title:'跨版本',prompt:'{"name":"prepared"}'}));
+  assert.equal((await admin('update',candidate)).active.version,next);
+  assert.equal(await active(other),next);
+  assert.equal(await active(a),next);
+  const crossed=await a.call('codex_exec',a.signed('exec',{card:prepared.structuredContent.card,effort:'xhigh',writes:[]}));
+  assert.equal(crossed.content[0].text,'answer prepared');
+  assert.equal(usage({prepared}).runtime,current);
+  const waiting=await a.launch({name:'waiting',increment:true},['counter']);
+  await a.status(waiting,'queued');
+  const fast=await a.launch({name:'fast'},[]);
+  assert.equal((await fast.result).content[0].text,'answer fast');
+  assert.equal(usage(fast).runtime,next);
+  assert.equal(usage(slow).runtime,current);
+  assert.notEqual(usage(fast).pid,usage(slow).pid);
+  await a.status(slow,'running');
+  assert.equal((await admin('rollback')).active.version,current);
+  assert.equal(await active(a),current);
+  assert.equal(await answer(fast),'answer fast');
+  openGate('finish');
+  assert.equal((await slow.result).structuredContent.cliExited,false);
+  assert.equal(await answer(slow),'answer slow');
+  assert.equal(exists('waiting.started'),false);
+  openGate('exit');
+  assert.equal((await waiting.result).content[0].text,'answer waiting');
+  assert.equal(usage(waiting).runtime,next);
+  assert.equal(get('waiting.started').value,1);
+  assert.equal(get('counter'),2);
+});
 
 test('a quiet CLI stays observable without repeating text or forwarding tool data to the card',async t=>{
   const {a,start,openGate,dir}=await setup(t);

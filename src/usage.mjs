@@ -8,10 +8,12 @@ import {indexVersion,sessionInfo} from './sessions.mjs';
 import {uuid} from './quota.mjs';
 import {activity,commandCounts,timeline,track} from './activity.mjs';
 import {commandOutcome} from '../ui/outcome.mjs';
+import metadata from '../plugin.json' with {type:'json'};
 
 const count=z.number().int().safe().nonnegative();
 const sessionHash=z.string().regex(/^[0-9a-f]{64}$/);
 const record=z.object({
+  runtime:z.string().optional(),
   callId:z.string().regex(uuid).optional(),
   project:z.string().max(256), start:count, end:count.nullable(), mode:z.enum(['exec','review','edit']),
   effort:effortValue,requested:effortValue,model:modelId.optional(),
@@ -54,7 +56,7 @@ export function meter(dir,root,mode,selection,start,session,json=true,caller,hoo
   const folder=path.join(dir,'usage');
   const callId=live?.callId??randomUUID();
   const file=path.join(folder,callId+'.json');
-  const data={callId,project:path.basename(root).slice(0,256),mode,start,pid:process.pid,end:null,commands:json?0:null,effort:selection.effort,
+  const data={callId,runtime:metadata.version,project:path.basename(root).slice(0,256),mode,start,pid:process.pid,end:null,commands:json?0:null,effort:selection.effort,
     model:selection.model,session,caller,hookAt,queuedAt:live?.queuedAt,activity:json?'starting':'working',
     requested:selection.requested_effort,reason:selection.effort_reason,status:'running',
     thread:null,tokens:null};

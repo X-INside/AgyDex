@@ -16,7 +16,8 @@ $files = @(
     'assets/tasks-running-light.png', 'assets/tasks-running-dark.png',
     'assets/tasks-reply-light.png', 'assets/tasks-reply-dark.png',
     'assets/codex-progress-light.png', 'assets/codex-progress-dark.png',
-    'skills/delegate-codex/SKILL.md', 'dist/server.cjs', 'dist/app.html', 'dist/card.html',
+    'skills/delegate-codex/SKILL.md', 'scripts/hot-update.ps1', 'dist/entry.cjs', 'dist/runtime.json',
+    'dist/server.cjs', 'dist/app.html', 'dist/card.html',
     'dist/THIRD-PARTY.txt', 'LICENSE', 'README.md', 'README.en.md'
 )
 $stream = [IO.File]::Create("$zip.tmp")

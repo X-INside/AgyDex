@@ -2,7 +2,7 @@
   "$schema": "https://antigravity.google/schemas/v1/plugin.json",
   "name": "codex-bridge",
   "displayName": "AgyDex",
-  "version": "1.0.2026123012",
+  "version": "1.0.2026123017",
   "logo": "assets/logo.svg",
   "description": "Delegate tasks from Antigravity to your local Codex CLI in an isolated context.",
   "keywords": [

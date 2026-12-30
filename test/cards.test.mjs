@@ -106,7 +106,7 @@ test('built desktop MCP creates two distinct views, streams progress and returns
       const client=new Client({name:'desktop-test',version:'1'},
         {capabilities:{extensions:{'io.modelcontextprotocol/ui':{mimeTypes:['text/html;profile=mcp-app']}}}});
       await client.connect(new StdioClientTransport({command:process.execPath,
-        args:[path.join(plugin,'dist/server.cjs')],env,cwd:home}));
+        args:[path.join(plugin,'dist/entry.cjs')],env,cwd:home}));
       t.after(()=>client.close());
       return client;
     };

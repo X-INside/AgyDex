@@ -2,12 +2,17 @@ import {build} from 'esbuild';
 import path from 'node:path';
 import fs from 'node:fs';
 import {fileURLToPath} from 'node:url';
+import {describe} from './src/releases.mjs';
 
 process.chdir(path.dirname(fileURLToPath(import.meta.url)));
 const result = await build({
   entryPoints: ['src/server.mjs'], outfile: 'dist/server.cjs',
   bundle: true, platform: 'node', target: 'node22', format: 'cjs',
   minify: true, legalComments: 'inline', metafile: true,
+});
+const gateway = await build({
+  entryPoints:['src/entry.mjs'],outfile:'dist/entry.cjs',bundle:true,platform:'node',
+  target:'node22',format:'cjs',minify:true,legalComments:'inline',metafile:true,
 });
 const ui = await build({
   entryPoints:['ui/app.mjs','ui/card.mjs'],outdir:'dist',platform:'browser',target:'chrome120',format:'iife',
@@ -22,7 +27,7 @@ for(const [name,template,css] of [['app','index','style'],['card','card','card']
   fs.writeFileSync('dist/'+name+'.html',html);
 }
 const licenses = new Map();
-for (const input of Object.keys({...result.metafile.inputs,...ui.metafile.inputs})) {
+for (const input of Object.keys({...result.metafile.inputs,...gateway.metafile.inputs,...ui.metafile.inputs})) {
   if (!input.includes('node_modules/')) continue;
   const [, name] = input.match(/.*node_modules\/((?:@[^/]+\/)?[^/]+)/);
   let dir = input.split('node_modules/' + name + '/')[0] + 'node_modules/' + name;
@@ -34,4 +39,5 @@ for (const input of Object.keys({...result.metafile.inputs,...ui.metafile.inputs
   licenses.set(key, files.map(f => fs.readFileSync(path.join(dir, f), 'utf8')).join('\n'));
 }
 fs.writeFileSync('dist/THIRD-PARTY.txt', [...licenses].sort().map(([k,v]) => k + '\n\n' + v).join('\n\n'));
-console.log('Bundled ' + licenses.size + ' packages in dist/server.cjs');
+fs.writeFileSync('dist/runtime.json',JSON.stringify(describe(process.cwd()))+'\n');
+console.log('Bundled '+licenses.size+' packages for AgyDex');

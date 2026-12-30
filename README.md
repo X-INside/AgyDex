@@ -54,7 +54,9 @@ AgyDex 通过默认的工具描述告诉 Gemini，遇到大规模代码实现、
 https://github.com/X-INside/AgyDex/releases/latest/download/AgyDex.zip
 https://github.com/X-INside/AgyDex/releases/latest/download/AgyDex.zip.sha256
 
-确认没有正在运行的委派任务。升级前备份已有的 codex-bridge 插件目录。
+如果已安装的 codex-bridge 下有 scripts\hot-update.ps1，优先用该脚本的 -Zip 参数应用官方安装包。
+成功后用 -Status 核对 active.version 并结束。失败时报告错误，切勿自动覆盖插件或重启。
+首次安装或旧版迁移时，确认没有正在运行或排队的委派任务。升级前备份已有的 codex-bridge 插件目录。
 将 ZIP 直接解压到 "%USERPROFILE%\.gemini\config\plugins"，包内已有 codex-bridge 目录。
 保留现有设置和项目权限，不要替我开启项目或关闭当前会话。
 检查 codex-bridge 下的 plugin.json 和 dist\server.cjs。若有 agy 命令，用 PowerShell 验证插件。
@@ -74,6 +76,20 @@ agy plugin validate --strict "$HOME\.gemini\config\plugins\codex-bridge"
 ```powershell
 Expand-Archive -LiteralPath .\AgyDex.zip -DestinationPath "$HOME\.gemini\config\plugins" -Force
 ```
+
+### 不中断任务的热更新
+
+已经安装固定入口的用户可以在任务执行期间更新。把可信发布页的 `AgyDex.zip` 和 `AgyDex.zip.sha256` 下载到同一目录，在这个目录下运行已安装的脚本。
+
+```powershell
+$update = "$HOME\.gemini\config\plugins\codex-bridge\scripts\hot-update.ps1"
+& $update -Zip .\AgyDex.zip
+& $update -Status
+```
+
+脚本验证校验值、兼容性、工具和界面资源后切换运行版本。看 `active.version` 确认新任务将使用的版本，`entry` 是固定入口的版本。用 `& $update -Rollback` 将新任务切回上一版。原有卡片、排队任务和执行中的任务仍由原版本处理。CLI 退出前保留写锁，旧后端会保留卡片回复直到缓存到期，随后自动退出。已打开的页面可能需要重新打开才能显示新版样式。
+
+如果没有该脚本，或者入口、钩子或工具协议不兼容，请等委派结束后按上面的手动安装步骤完整升级。运行中请勿覆盖插件目录、重启 MCP 服务或退出 Antigravity，这些操作可能中断任务。运行文件按安装位置隔离，保存在 `~/.gemini/config/codex-bridge-state/runtimes/`，不覆盖插件目录。只使用可信来源的包，校验文件用于检查内容是否一致。
 
 ### 安装后开启项目
 
