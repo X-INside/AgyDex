@@ -128,19 +128,23 @@ try {
     assert.ok(await el(0,'#delivery').isHidden());
     assert.deepEqual(await page.evaluate(()=>window.reads),[0,1]);
     const logo=async i=>el(i,'.indicator').evaluate(mark=>{
-      const star=mark.querySelector('path[fill]:not([stroke])');
-      const cli=mark.querySelector('path[stroke]');
-      return {fill:getComputedStyle(star).fill,stroke:getComputedStyle(cli).stroke,
-        starAnimation:getComputedStyle(star).animationName,cliAnimation:getComputedStyle(cli).animationName,
+      const star=mark.querySelector('.agy-star');
+      const cli=mark.querySelector('.agy-terminal path');
+      const cursor=mark.querySelector('.agy-cursor');
+      return {fill:getComputedStyle(star).fill,stroke:getComputedStyle(cli).stroke,cursorStroke:getComputedStyle(cursor).stroke,
+        animations:[star,cli,cursor].map(part=>getComputedStyle(part).animationName),
         visible:cli.getBoundingClientRect().width>0,cross:mark.querySelector('.cross').getBoundingClientRect().width>0};
     });
     const running=await logo(0),done=await logo(1);
-    assert.ok(running.visible&&!running.cross&&running.starAnimation==='none'&&running.cliAnimation==='breathe');
-    assert.ok(done.visible&&!done.cross&&done.starAnimation==='none'&&done.cliAnimation==='none');
+    const still=['none','none','none'];
+    assert.ok(running.visible&&!running.cross&&done.visible&&!done.cross);
+    assert.deepEqual(running.animations,['breathe','none','cursor-hop']);
+    assert.deepEqual(done.animations,still);
     assert.equal(done.fill,theme==='dark'?'rgb(52, 211, 153)':'rgb(0, 132, 84)');
     assert.equal(done.stroke,done.fill);
+    assert.equal(done.cursorStroke,done.fill);
     await page.emulateMedia({reducedMotion:'reduce'});
-    assert.equal((await logo(0)).cliAnimation,'none');
+    assert.deepEqual((await logo(0)).animations,still);
     await page.emulateMedia({reducedMotion:'no-preference'});
     const save=async suffix=>{
       await page.waitForTimeout(230);
@@ -208,6 +212,24 @@ try {
       if(width===300)await save('compact');
     }
     await resize(300);
+    const motion=await el(0,'.indicator').evaluate(mark=>{
+      const star=mark.querySelector('.agy-star'),cursor=mark.querySelector('.agy-cursor');
+      const arrow=cursor.previousElementSibling;
+      const sample=fraction=>{
+        for(const a of mark.getAnimations({subtree:true})) {
+          a.pause();
+          a.currentTime=a.effect.getTiming().duration*fraction;
+        }
+        return {star:Number(getComputedStyle(star).opacity),arrow:arrow.getBoundingClientRect().y,
+          cursor:cursor.getBoundingClientRect().y,opacity:Number(getComputedStyle(cursor).opacity)};
+      };
+      const frames=[0,.26,.5].map(sample);
+      for(const a of mark.getAnimations({subtree:true})) a.play();
+      return frames;
+    });
+    assert.ok(motion[0].star-motion[2].star>.5);
+    assert.ok(motion[0].cursor-motion[1].cursor>2&&motion[2].cursor-motion[1].cursor>2);
+    assert.ok(motion.every(m=>m.arrow===motion[0].arrow&&m.opacity===1));
     await page.evaluate(()=>window.rename('核对会话内任务卡片宽度'));
     await el(0,'#title').filter({hasText:'核对会话内任务卡片宽度'}).waitFor();
     const compact=await el(0,'#toggle').evaluate(row=>{
@@ -348,7 +370,8 @@ try {
     for(const status of ['failed','command_failed','cancelled','interrupted','expired','timeout']){
       await el(0,'#card').evaluate((e,s)=>e.dataset.state=s,status);
       const stopped=await logo(0);
-      assert.ok(stopped.cross&&!stopped.visible&&stopped.cliAnimation==='none');
+      assert.ok(stopped.cross&&!stopped.visible);
+      assert.deepEqual(stopped.animations,still);
     }
     assert.equal(await el(1,'#instruction').isVisible(),true);
     assert.deepEqual(await page.evaluate(()=>window.reads),[1,1]);

@@ -26,15 +26,24 @@ main{width:100%;min-width:0;container-type:inline-size;overflow:hidden;font-vari
 .indicator{display:grid;place-items:center;width:20px;height:20px;color:var(--sub)}
 .indicator svg{width:20px;height:20px}
 .indicator .cross{display:none}
-/* Keep the star still. The >_ is a single stroked path in assets/logo.svg. */
-main:is([data-state=running],[data-state=starting]) .indicator path[stroke]{
-  stroke:light-dark(#465bd1,#a7baff);animation:breathe 1.8s ease-in-out infinite}
+main:is([data-state=running],[data-state=starting]) .indicator{
+  & .agy-star{animation:breathe 1.8s ease-in-out infinite}
+  & .agy-terminal{stroke:light-dark(#465bd1,#a7baff)}
+  & .agy-cursor{animation:cursor-hop .9s ease-in-out infinite}
+}
 @keyframes breathe{0%,100%{opacity:1}50%{opacity:.32}}
-[data-state=completed] .indicator path[fill]:not([stroke]){fill:var(--ok)}
-[data-state=completed] .indicator path[stroke]{stroke:var(--ok)}
+/* SVG units. Land below the original baseline to keep the jump clear of >. */
+@keyframes cursor-hop{
+  0%,68%,100%{transform:translateY(11px)}
+  26%{transform:translateY(-1px)}
+  48%{transform:translateY(13px)}
+  58%{transform:translateY(9px)}
+}
+[data-state=completed] .indicator .agy-star{fill:var(--ok)}
+[data-state=completed] .indicator .agy-terminal{stroke:var(--ok)}
 main:is([data-state=command_failed],[data-state=failed],[data-state=timeout],[data-state=interrupted]) :is(.indicator,#state){color:var(--error)}
 [data-state=warning] #state,[data-state=queued] #state{color:var(--warn)}
-[data-state=warning] .indicator path[stroke]{stroke:var(--warn)}
+[data-state=warning] .indicator .agy-terminal{stroke:var(--warn)}
 main:is([data-state=command_failed],[data-state=failed],[data-state=timeout],[data-state=interrupted],[data-state=cancelled],[data-state=expired]) .indicator{
   & svg:first-child{display:none}
   & .cross{display:block;width:15px;height:15px}

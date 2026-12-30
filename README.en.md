@@ -18,6 +18,21 @@
 
 The default tool description tells Gemini when to hand the heavy lifting to GPT, from large implementation tasks and repeated debugging to tracking down failures and verifying results in noisy logs. Asking for only the key findings saves quota and keeps intermediate output from filling the main context window. **Keep that context for high-level algorithm design, defining contracts, independently reviewing code and results, and making key decisions.**
 
+## Asynchronous tasks in the conversation
+
+While two Codex tasks run in parallel, you can keep talking to Gemini about acceptance criteria. **Collapsed cards** show progress and elapsed time in a single line per running task, right in the conversation.
+
+[See both cards expanded](#expand-task-cards) · [See a live Codex progress screenshot](#live-codex-progress)
+
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="assets/tasks-running-dark.png">
+    <img src="assets/tasks-running-light.png" width="620" alt="Two collapsed AgyDex cards appear between a user question and Gemini’s reply in Antigravity. Both the duplicate-order fix and payment investigation are running.">
+  </picture>
+</p>
+
+<p align="center"><sub>Preview of the Antigravity desktop layout with a Gemini Neon (Low) conversation from agy and AgyDex cards showing sample data.</sub></p>
+
 ## Install on Windows
 
 You need Antigravity with plugin support, Node.js 22+ on `PATH`, and a signed-in Codex CLI. The default is `gpt-6.3-astra` with `xhigh` and `max`. Choose a model and level available to your account in 运行策略. The dashboard is in Chinese.
@@ -68,7 +83,31 @@ In an enabled project with a test suite, try this request.
 
 > /delegate-codex Run the test suite. If anything fails, isolate the first failure and give me the smallest reproduction command. Leave the files unchanged.
 
-You can also describe the task in plain language. On the desktop, AgyDex 1.0 shows one **live task card** per delegation. Expand the title to open **进展** (Progress). User-facing updates from Codex appear between counts of commands and edited files. Running commands show elapsed time. Scroll up to pause following the feed, then choose **最新进展** to return to the bottom. **时间线** (Timeline) shows individual durations and exit codes. **结果** (Result) and **Prompt** let you inspect or copy the reply and the original instruction. A progress bar appears only when Codex reports plan steps.
+You can also describe the task in plain language. On the desktop, AgyDex 1.0 shows one **live task card** per delegation.
+
+### Expand task cards
+
+Click a task title to expand or collapse its card independently. Here is the [same conversation](#asynchronous-tasks-in-the-conversation) 21 seconds later. The payment investigation started second and finished first. You can check the order fix under **进展** (Progress), read the payment findings under **结果** (Result) and discuss next steps with Gemini.
+
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="assets/tasks-reply-dark.png">
+    <img src="assets/tasks-reply-light.png" width="620" alt="Both cards are expanded. The first shows progress on the duplicate-order fix, the second shows the payment investigation result, and Gemini answers a follow-up below.">
+  </picture>
+</p>
+
+### Live Codex progress
+
+This screenshot comes from a separate live run in a sample project. Codex has implemented the order logic and is running concurrency and retry tests. The header shows `00:24` since the task started. The current command has been running for `00:01`.
+
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="assets/codex-progress-dark.png">
+    <img src="assets/codex-progress-light.png" width="348" alt="Live Progress tab showing two Codex updates about idempotent order handling, one file edit and a running test command.">
+  </picture>
+</p>
+
+Cards open to **进展** (Progress). User-facing updates from Codex appear between counts of commands and edited files. Running commands show elapsed time. Scroll up to pause following the feed, then choose **最新进展** to return to the bottom. **时间线** (Timeline) shows individual durations and exit codes. **结果** (Result) and **Prompt** let you inspect or copy the reply and the original instruction. A progress bar appears only when Codex reports plan steps.
 
 **Checking a thread** · The card shows the local CLI process state separately from the age of the last CLI event. During quiet periods the server checks the child about every five seconds without resetting the event clock. After 15 seconds without a fresh check, process status becomes uncertain. A live process can still be waiting on a blocked command or remote service. Each card uses the inactivity threshold in effect at launch, three minutes by default. You can disable the warning. Custom commands without an event stream have limited status information.
 

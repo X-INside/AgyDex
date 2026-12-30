@@ -18,6 +18,21 @@
 
 AgyDex 通过默认的工具描述告诉 Gemini，遇到大规模代码实现、反复调试，或是要从海量日志里排查问题、核验结果时，可以直接把这些脏活交给 GPT。主会话可以只要求返回关键结果，避免大量中间输出撑满上下文，节省主会话额度。**把宝贵的上下文留给顶层算法设计、契约制定、对代码和结果的独立审阅，以及关键决策。**
 
+## 会话里的异步任务
+
+两项 Codex 任务在后台并行执行时，你可以继续和 Gemini 讨论验收标准。**收起卡片**后，每项运行中的任务在对话里只占一行，仍能看到进度和耗时。
+
+[展开两张任务卡片](#展开任务卡片) · [查看 Codex 实时进展截图](#codex-的实时进展)
+
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="assets/tasks-running-dark.png">
+    <img src="assets/tasks-running-light.png" width="620" alt="Antigravity 会话示例。两张收起的 AgyDex 任务卡片位于用户提问与 Gemini 回复之间，分别显示下单修复和支付排查的进度。">
+  </picture>
+</p>
+
+<p align="center"><sub>会话布局按 Antigravity 桌面端重现。对话来自 agy 中的 Gemini Neon (Low)，AgyDex 卡片使用示例数据。</sub></p>
+
 ## Windows 快速安装
 
 需要支持插件的 Antigravity、可从 `PATH` 找到的 Node.js 22 或更高版本，以及已登录的 Codex CLI。默认使用 `gpt-6.3-astra` 的 `xhigh` 和 `max` 档位，可在「运行策略」选择账号支持的其他模型或档位。
@@ -68,7 +83,31 @@ Expand-Archive -LiteralPath .\AgyDex.zip -DestinationPath "$HOME\.gemini\config\
 
 > /delegate-codex 运行测试。如果有失败，定位第一处错误并给我最小复现命令。不要修改文件。
 
-也可以直接用自然语言说明任务。桌面端 1.0 为每次委派显示独立的**实时任务卡片**。点击标题，默认打开「进展」。Codex CLI 发给用户的说明按时间分段显示，穿插已运行的命令数、编辑文件数和当前命令用时。向上滚动可以停留在原处，点击「最新进展」回到底部。「时间线」保留逐项耗时和退出码。「结果」和「Prompt」分别显示本项回复和原始指令，都可复制。只有 CLI 报告计划步数时才显示进度条。
+也可以直接用自然语言说明任务。桌面端 1.0 为每次委派显示独立的**实时任务卡片**。
+
+### 展开任务卡片
+
+点击标题可以单独展开或收起一张卡片。[同一会话](#会话里的异步任务)过了 21 秒，后启动的支付排查已经回传，下单修复仍在运行。展开两张卡片，可以同时查看第一项的「进展」和第二项的「结果」，再和 Gemini 讨论下一步。
+
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="assets/tasks-reply-dark.png">
+    <img src="assets/tasks-reply-light.png" width="620" alt="Antigravity 会话示例。两张卡片都已展开，上方显示下单修复的命令和进展，下方显示支付超时排查结果，Gemini 在卡片下方回答追问。">
+  </picture>
+</p>
+
+### Codex 的实时进展
+
+下面是另一次真实运行的截图。Codex 在独立的示例项目中写好了下单逻辑，正在运行并发和重试测试。标题栏的 `00:24` 是任务总用时，底部的 `00:01` 是当前命令已运行的时间。
+
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="assets/codex-progress-dark.png">
+    <img src="assets/codex-progress-light.png" width="348" alt="AgyDex 进展页实测。Codex 说明如何复用同一幂等键的请求结果，编辑了一个文件，随后开始运行测试。">
+  </picture>
+</p>
+
+展开卡片默认打开「进展」。Codex CLI 发给用户的说明按时间分段显示，穿插已运行的命令数、编辑文件数和当前命令用时。向上滚动可以停留在原处，点击「最新进展」回到底部。「时间线」保留逐项耗时和退出码。「结果」和「Prompt」分别显示本项回复和原始指令，都可复制。只有 CLI 报告计划步数时才显示进度条。
 
 **判断线程状态** · 卡片分开显示本机 CLI 进程状态和距上次 CLI 事件的时间。长命令静默时，服务约每 5 秒检查一次子进程，检查不会重置事件计时。超过 15 秒没有新检查结果时，状态变为待确认。进程存活只能确认本机进程存在，远程服务或命令仍可能阻塞。卡片沿用启动时「调用设置」里的连续无事件提醒，默认 3 分钟，可关闭。未提供事件流的自定义命令只显示可确认的状态。
 
