@@ -20,18 +20,22 @@ The default tool description tells Gemini when to hand the heavy lifting to GPT,
 
 ## Asynchronous tasks in the conversation
 
-While two Codex tasks run in parallel, you can keep talking to Gemini about acceptance criteria. **Collapsed cards** show progress and elapsed time in a single line per running task, right in the conversation.
+While two Codex tasks run in parallel, you can keep talking to Gemini about acceptance criteria.
 
-[See both cards expanded](#expand-task-cards) · [See a live Codex progress screenshot](#live-codex-progress)
+### Expand task cards
+
+The payment investigation started second and finished first. With both cards expanded, you can check the order fix under **进展** (Progress), read the payment findings under **结果** (Result) and discuss next steps with Gemini.
 
 <p align="center">
   <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="assets/tasks-running-dark.png">
-    <img src="assets/tasks-running-light.png" width="620" alt="Two collapsed AgyDex cards appear between a user question and Gemini’s reply in Antigravity. Both the duplicate-order fix and payment investigation are running.">
+    <source media="(prefers-color-scheme: dark)" srcset="assets/tasks-reply-dark.png">
+    <img src="assets/tasks-reply-light.png" width="620" alt="Both cards are expanded. The first shows progress on the duplicate-order fix, the second shows the payment investigation result, and Gemini answers a follow-up below.">
   </picture>
 </p>
 
 <p align="center"><sub>Preview of the Antigravity desktop layout with a Gemini Neon (Low) conversation from agy and AgyDex cards showing sample data.</sub></p>
+
+[See both cards collapsed](#collapse-task-cards) · [See a live Codex progress screenshot](#live-codex-progress)
 
 ## Install on Windows
 
@@ -85,14 +89,14 @@ In an enabled project with a test suite, try this request.
 
 You can also describe the task in plain language. On the desktop, AgyDex 1.0 shows one **live task card** per delegation.
 
-### Expand task cards
+### Collapse task cards
 
-Click a task title to expand or collapse its card independently. Here is the [same conversation](#asynchronous-tasks-in-the-conversation) 21 seconds later. The payment investigation started second and finished first. You can check the order fix under **进展** (Progress), read the payment findings under **结果** (Result) and discuss next steps with Gemini.
+Click a task title to collapse or expand its card independently. Here is the [same conversation](#expand-task-cards) 21 seconds earlier, while both tasks were running. Each collapsed card shows progress and elapsed time on one line.
 
 <p align="center">
   <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="assets/tasks-reply-dark.png">
-    <img src="assets/tasks-reply-light.png" width="620" alt="Both cards are expanded. The first shows progress on the duplicate-order fix, the second shows the payment investigation result, and Gemini answers a follow-up below.">
+    <source media="(prefers-color-scheme: dark)" srcset="assets/tasks-running-dark.png">
+    <img src="assets/tasks-running-light.png" width="620" alt="Two collapsed AgyDex cards appear between a user question and Gemini’s reply in Antigravity. Both the duplicate-order fix and payment investigation are running.">
   </picture>
 </p>
 

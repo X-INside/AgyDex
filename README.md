@@ -20,18 +20,22 @@ AgyDex 通过默认的工具描述告诉 Gemini，遇到大规模代码实现、
 
 ## 会话里的异步任务
 
-两项 Codex 任务在后台并行执行时，你可以继续和 Gemini 讨论验收标准。**收起卡片**后，每项运行中的任务在对话里只占一行，仍能看到进度和耗时。
+两项 Codex 任务在后台并行执行时，你可以继续和 Gemini 讨论验收标准。
 
-[展开两张任务卡片](#展开任务卡片) · [查看 Codex 实时进展截图](#codex-的实时进展)
+### 展开任务卡片
+
+后启动的支付排查先完成了，下单修复仍在运行。展开两张卡片，就能同时查看下单修复的「进展」和支付排查的「结果」，再和 Gemini 讨论下一步。
 
 <p align="center">
   <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="assets/tasks-running-dark.png">
-    <img src="assets/tasks-running-light.png" width="620" alt="Antigravity 会话示例。两张收起的 AgyDex 任务卡片位于用户提问与 Gemini 回复之间，分别显示下单修复和支付排查的进度。">
+    <source media="(prefers-color-scheme: dark)" srcset="assets/tasks-reply-dark.png">
+    <img src="assets/tasks-reply-light.png" width="620" alt="Antigravity 会话示例。两张卡片都已展开，上方显示下单修复的命令和进展，下方显示支付超时排查结果，Gemini 在卡片下方回答追问。">
   </picture>
 </p>
 
 <p align="center"><sub>会话布局按 Antigravity 桌面端重现。对话来自 agy 中的 Gemini Neon (Low)，AgyDex 卡片使用示例数据。</sub></p>
+
+[查看收起的任务卡片](#收起任务卡片) · [查看 Codex 实时进展截图](#codex-的实时进展)
 
 ## Windows 快速安装
 
@@ -85,14 +89,14 @@ Expand-Archive -LiteralPath .\AgyDex.zip -DestinationPath "$HOME\.gemini\config\
 
 也可以直接用自然语言说明任务。桌面端 1.0 为每次委派显示独立的**实时任务卡片**。
 
-### 展开任务卡片
+### 收起任务卡片
 
-点击标题可以单独展开或收起一张卡片。[同一会话](#会话里的异步任务)过了 21 秒，后启动的支付排查已经回传，下单修复仍在运行。展开两张卡片，可以同时查看第一项的「进展」和第二项的「结果」，再和 Gemini 讨论下一步。
+点击任务标题可以单独收起或展开卡片。下图比[展开示例](#展开任务卡片)早 21 秒，两项任务都还在运行。收起后，每项任务只占一行，仍能看到进度和耗时。
 
 <p align="center">
   <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="assets/tasks-reply-dark.png">
-    <img src="assets/tasks-reply-light.png" width="620" alt="Antigravity 会话示例。两张卡片都已展开，上方显示下单修复的命令和进展，下方显示支付超时排查结果，Gemini 在卡片下方回答追问。">
+    <source media="(prefers-color-scheme: dark)" srcset="assets/tasks-running-dark.png">
+    <img src="assets/tasks-running-light.png" width="620" alt="Antigravity 会话示例。两张收起的 AgyDex 任务卡片位于用户提问与 Gemini 回复之间，分别显示下单修复和支付排查的进度。">
   </picture>
 </p>
 
