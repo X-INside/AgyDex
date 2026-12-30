@@ -10,14 +10,17 @@ const result = await build({
   minify: true, legalComments: 'inline', metafile: true,
 });
 const ui = await build({
-  entryPoints:['ui/app.mjs'],platform:'browser',target:'chrome120',format:'iife',
+  entryPoints:['ui/app.mjs','ui/card.mjs'],outdir:'dist',platform:'browser',target:'chrome120',format:'iife',
   bundle:true,write:false,minify:true,legalComments:'inline',metafile:true,
 });
 const read=file=>fs.readFileSync(file,'utf8');
-const html=read('ui/index.html').replace('/*css*/',()=>read('ui/style.css'))
-  .replace('<!--logo-->',()=>read('assets/logo.svg'))
-  .replace('/*app*/',()=>ui.outputFiles[0].text.replace(/<\/script/gi,'<\\/script'));
-fs.writeFileSync('dist/app.html',html);
+for(const [name,template,css] of [['app','index','style'],['card','card','card']]){
+  const script=ui.outputFiles.find(f=>path.basename(f.path)===name+'.js');
+  const html=read('ui/'+template+'.html').replace('/*css*/',()=>read('ui/'+css+'.css'))
+    .replace('<!--logo-->',()=>read('assets/logo.svg'))
+    .replace('/*app*/',()=>script.text.replace(/<\/script/gi,'<\\/script'));
+  fs.writeFileSync('dist/'+name+'.html',html);
+}
 const licenses = new Map();
 for (const input of Object.keys({...result.metafile.inputs,...ui.metafile.inputs})) {
   if (!input.includes('node_modules/')) continue;

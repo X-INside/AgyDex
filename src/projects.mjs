@@ -63,5 +63,5 @@ export function resolveProject(request,scope,proof,dir=base,plugin=process.env.P
     p.revision===(proof?.workspace || (scope.roots && rootsKey(scope.roots))));
   const project=exact.length===1?exact[0]:(!proof?.projectId && matches.length===1?matches[0]:null);
   if(!project) throw Error(matches.length?'多个项目共用当前目录，无法确认项目。':'请先在 Antigravity 的项目中打开此本地文件夹。');
-  return {root,name:project.name,enabled:project.enabled,source:proof?'antigravity_hook':scope.source};
+  return {root,id:project.id,revision:project.revision,name:project.name,enabled:project.enabled,source:proof?'antigravity_hook':scope.source};
 }

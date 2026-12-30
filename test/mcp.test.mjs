@@ -36,7 +36,7 @@ test('built plugin negotiates stdio, advertises tools and rejects extra flags, w
   try {
     await client.connect(transport);
     const {tools} = await client.listTools();
-    assert.deepEqual(tools.map(t=>t.name).sort(),['codex_bridge_settings','codex_bridge_stats','codex_bridge_switch','codex_doctor','codex_exec','open_codex_bridge']);
+    assert.deepEqual(tools.map(t=>t.name).sort(),['codex_bridge_alias','codex_bridge_settings','codex_bridge_stats','codex_bridge_switch','codex_doctor','codex_exec','open_codex_bridge']);
     const meta=tools.find(t=>t.name==='open_codex_bridge')._meta;
     assert.equal(meta['com.google.antigravity/ui'].entrypoints[0].type,'global');
     assert.deepEqual(tools.find(t=>t.name==='codex_bridge_stats')._meta.ui.visibility,['app']);
@@ -50,14 +50,71 @@ test('built plugin negotiates stdio, advertises tools and rejects extra flags, w
     assert.deepEqual(open.structuredContent,{version:metadata.version});
     const stats=await client.callTool({name:'codex_bridge_stats',arguments:{view:'history'}});
     assert.deepEqual(stats.structuredContent,{rows:[],skipped:0});
+    const rename=async(session,alias,previous='')=>client.callTool({name:'codex_bridge_alias',arguments:{session,alias,previous}});
+    assert.ok((await rename('../bad','bad')).isError);
+    assert.match((await rename('a'.repeat(16),'hello')).structuredContent.error,/找不到/);
+    const usage=path.join(home,'.gemini/config/codex-bridge-state/usage');
+    fs.mkdirSync(usage,{recursive:true});
+    fs.writeFileSync(path.join(usage,'00000000-1111-2222-3333-444444444444.json'),JSON.stringify({
+      session:'a'.repeat(64),project:'sample',start:20,end:30,mode:'exec',effort:'max',requested:'max',
+      reason:'max_locked',status:'completed',thread:null,tokens:null,commands:0,
+      timeline:{omitted:0,stages:[{kind:'working',at:20,end:30}]}}));
+    const read=async(view,since)=>(await client.callTool({name:'codex_bridge_stats',arguments:{view,since}})).structuredContent;
+    const snap=await read('history','');
+    assert.equal(snap.rows.length,1);
+    assert.ok(snap.rows[0].hasTimeline&&!snap.rows[0].timeline);
+    const trace=await client.callTool({name:'codex_bridge_stats',arguments:{view:'timeline',callId:snap.rows[0].id}});
+    assert.deepEqual(trace.structuredContent.timeline.stages,[{kind:'working',at:20,end:30}]);
+    assert.ok((await client.callTool({name:'codex_bridge_stats',arguments:{view:'timeline',callId:'../test'}})).isError);
+    const session=snap.rows[0].session;
+    assert.equal((await rename(session,'我的会话')).structuredContent.alias,'我的会话');
+    const delta=await read('activity',snap.stamp);
+    assert.equal(delta.changes[0].alias,'我的会话');
+    assert.match((await rename(session,'conflict')).structuredContent.error,/已更改/);
+    assert.equal((await rename(session,'','我的会话')).structuredContent.alias,'');
+    assert.ok(!(await read('history','')).rows[0].alias);
     assert.deepEqual(tools.filter(t=>t._meta?.ui?.visibility?.[0]!=='app').map(t=>t.name),['codex_exec']);
     const tool=tools.find(t=>t.name==='codex_exec');
     assert.match(tool.description,/remote multi-GPU training/);
     const fetchSettings=async()=>(await client.callTool({name:'codex_bridge_stats',arguments:{view:'settings'}})).structuredContent;
     const save=async args=>(await client.callTool({name:'codex_bridge_settings',arguments:args})).structuredContent;
-    const {settings,defaults}=await fetchSettings();
+    const {settings,defaults,models}=await fetchSettings();
+    assert.equal(settings.identityMode,'session');
+    assert.equal(defaults.identityMode,'session');
+    assert.equal(settings.idleMinutes,3);
+    assert.equal(settings.longMinutes,15);
+    assert.equal(settings.maxConcurrent,3);
+    for(const maxConcurrent of [0,1.5,17,'3']) {
+      assert.ok((await client.callTool({name:'codex_bridge_settings',arguments:{...settings,maxConcurrent}})).isError);
+    }
+    assert.ok((await client.callTool({name:'codex_bridge_settings',arguments:{...settings,idleMinutes:-1}})).isError);
     assert.equal(settings.description,tool.description);
-    const next=await save({...settings,description:'任务交给 Codex',command:settings.command+' --color never'});
+    assert.ok(models.some(m=>m.model===settings.model&&m.levels.includes('max')));
+    const selected=models.find(m=>m.model!==settings.model);
+    const policy=await save({...settings,model:selected.model,effortMode:'high',identityMode:'session',followTheme:false,theme:'dark',longMinutes:30,idleMinutes:0,maxConcurrent:5});
+    assert.equal((await fetchSettings()).settings.maxConcurrent,5);
+    const updated=(await client.listTools()).tools.find(t=>t.name==='codex_exec');
+    assert.equal(updated.inputSchema.properties.model.const,selected.model);
+    assert.ok(!updated.inputSchema.required.includes('effort'));
+    assert.match(updated.description,/fixed at high/);
+    const check=(await client.callTool({name:'codex_doctor',arguments:{}})).structuredContent;
+    assert.equal(check.model,selected.model);
+    assert.equal(check.max_concurrent,5);
+    assert.deepEqual(check.allowed_efforts,['high']);
+    assert.equal(check.minimum_effort,'high');
+    const partial=await save({revision:policy.settings.revision,description:'Keep me',command:settings.command});
+    assert.equal(partial.settings.model,selected.model);
+    assert.equal(partial.settings.theme,'dark');
+    assert.equal(partial.settings.followTheme,false);
+    assert.equal(partial.settings.idleMinutes,0);
+    assert.equal(partial.settings.longMinutes,30);
+    const invalidModel=await save({...partial.settings,model:'unknown'});
+    assert.match(invalidModel.error,/模型列表/);
+    const restored=await save({...defaults,revision:partial.settings.revision});
+    assert.equal(restored.settings.model,defaults.model);
+    const refreshed=(await client.listTools()).tools.find(t=>t.name==='codex_exec');
+    assert.deepEqual(refreshed.inputSchema,tool.inputSchema);
+    const next=await save({...restored.settings,description:'任务交给 Codex',command:settings.command+' --color never'});
     assert.equal((await client.listTools()).tools.find(t=>t.name==='codex_exec').description,'任务交给 Codex');
     assert.deepEqual((await fetchSettings()).settings,next.settings);
     assert.match((await save(settings)).error,/重新读取/);
@@ -66,7 +123,8 @@ test('built plugin negotiates stdio, advertises tools and rejects extra flags, w
     const reset=await save({...defaults,revision:next.settings.revision});
     assert.equal(reset.settings.command,defaults.command);
     assert.equal((await client.listTools()).tools.find(t=>t.name==='codex_exec').description,tool.description);
-    assert.deepEqual(Object.keys(tool.inputSchema.properties).sort(),['effort','model','prompt']);
+    assert.deepEqual(Object.keys(tool.inputSchema.properties).sort(),['effort','model','prompt','writes']);
+    assert.match(tool.inputSchema.properties.writes.description,/read-only/);
     assert.deepEqual(tool.inputSchema.properties.effort.enum,['xhigh','max']);
     const run=args=>client.callTool({name:'codex_exec',arguments:{effort:'xhigh',...args}});
     for (const args of [{model:'gpt-6.2-sol'},{effort:'ultra'},{effort:'high'},{effort:'low'},{effort:undefined},{effort:'persistent'},{new_prompt:true},{series_id:'other'},{rootConversationId:'123'}]) {

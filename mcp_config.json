@@ -5,6 +5,7 @@
       "args": ["${PLUGIN_ROOT}/dist/server.cjs"],
       "timeoutSeconds": -1,
       "tools": {
+        "codex_card": {"eager": true, "background": "off"},
         "codex_exec": {"eager": true, "background": "always"}
       }
     }

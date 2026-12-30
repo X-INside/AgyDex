@@ -1,8 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import os from 'node:os';
-import { MODEL } from './policy.mjs';
-import { level } from './effort.mjs';
+import { modelId,effortValue } from './options.mjs';
 import { defaults,renderCommand } from './settings.mjs';
 import { execFileSync } from 'node:child_process';
 
@@ -12,6 +11,14 @@ if (windows && (!windowsRoot || !path.isAbsolute(windowsRoot))) {
   throw new Error('Cannot locate Windows. Check SystemRoot or WINDIR.');
 }
 export const system32 = windows ? path.join(windowsRoot, 'System32') : '';
+
+// A standalone exec has no registration with its parent desktop core's
+// provisioning service. Preserve the CLI's own sandbox settings and auth.
+export function execEnv(parent=process.env,platform=process.platform) {
+  if(platform!=='win32') return parent;
+  return Object.fromEntries(Object.entries(parent).filter(
+    ([name])=>name.toUpperCase()!=='CODEX_WINDOWS_REGISTERED_CORE'));
+}
 
 export function childEnv(parent = process.env) {
   const env = {};
@@ -99,6 +106,5 @@ export function inspectCLI(cli) {
 }
 
 export function commandArgs(cli, selection,command=defaults.command) {
-  if (selection.model !== MODEL) throw new Error('Unexpected Codex model.');
-  return [...cli.prefix,...renderCommand(command,level.parse(selection.effort))];
+  return [...cli.prefix,...renderCommand(command,effortValue.parse(selection.effort),modelId.parse(selection.model))];
 }

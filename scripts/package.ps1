@@ -7,12 +7,13 @@ $package = Get-Content (Join-Path $root 'package.json') -Raw -Encoding UTF8 | Co
 if ($manifest.name -ne 'codex-bridge' -or $manifest.version -ne $package.version) {
     throw 'Check plugin ID and package version before packaging.'
 }
-$out = Join-Path $root 'release'
+if ($manifest.version -notmatch '^1\.0\.\d{10}$') { throw 'Expected AgyDex 1.0.YYYYMMDDHH' }
+$out = Join-Path $root "release/v$($manifest.version)"
 New-Item -ItemType Directory -Path $out -Force | Out-Null
 $zip = Join-Path $out 'AgyDex.zip'
 $files = @(
     'plugin.json', 'hooks.json', 'mcp_config.json', 'assets/logo.svg',
-    'skills/delegate-codex/SKILL.md', 'dist/server.cjs', 'dist/app.html',
+    'skills/delegate-codex/SKILL.md', 'dist/server.cjs', 'dist/app.html', 'dist/card.html',
     'dist/THIRD-PARTY.txt', 'LICENSE', 'README.md', 'README.en.md'
 )
 $stream = [IO.File]::Create("$zip.tmp")

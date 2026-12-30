@@ -6,7 +6,11 @@
 <div class="row"><small id="updated"></small><button id="refresh"><svg viewBox="0 0 24 24"><path d="M20 10a8.3 8.3 0 1 0-.8 6M20 4v6h-6"/></svg>刷新</button></div></header>
 <nav aria-label="视图"><button data-tab="usage" aria-pressed="true">用量概览</button><button data-tab="records">调用记录</button><button data-tab="access">项目权限</button><button data-tab="settings">调用设置</button><button data-tab="policy">运行策略</button></nav>
 <p id="warning" role="alert" hidden></p>
-<section id="scope" class="between"><div class="row"><h2>插件用量</h2><select id="project" aria-label="筛选项目"><option value="">全部项目</option></select></div>
+<section id="active">
+<div class="between"><div class="row"><h2>进行中的任务</h2><span id="activeCount" class="tag"></span></div><small id="activeHint">Antigravity 调用会话 · 所有项目</small></div>
+<article id="tasks">正在读取任务…</article>
+</section>
+<section id="scope" class="between"><div class="row"><h2 id="scopeTitle">插件用量</h2><select id="project" aria-label="筛选项目"><option value="">全部项目</option></select><select id="session" aria-label="筛选会话" hidden><option value="">全部会话</option></select></div>
 <div class="switch" aria-label="统计周期"><button data-days="1">今天</button><button data-days="7" aria-pressed="true">近 7 天</button><button data-days="30">近 30 天</button><button data-days="0">全部</button></div></section>
 <section id="usage">
 <div class="columns">
@@ -17,7 +21,7 @@
 <path d="M21 110v7m18-11v10m18-15v14m18-21v20m18-30v29m18-43v42m17-64v63m31-57v56m18-36v35m18-23v22m18-15v14m18-14v13m18-20v19m18-29v28m13-39v38m25-31v30m16-18v17M94 127h76m-36 7h50m70-16h75m-29 6h54m-293 8h20"/>
 </g></svg>
 <div class="row label">Token 用量 <span class="tag">仅本插件</span></div>
-<div class="total"><strong id="tokens">—</strong> Token</div>
+<div class="total"><strong id="tokens">—</strong><span>亿 Token</span></div>
 <small id="coverage">正在读取本机记录…</small>
 <div class="numbers"><div><small>调用次数</small><b id="calls">—</b></div><div><small>输入 Token</small><b id="input">—</b></div><div><small>输出 Token</small><b id="output">—</b></div><div><small>累计耗时</small><b id="duration">—</b></div></div>
 </article>
@@ -26,7 +30,7 @@
 <article id="chart" hidden><div class="between"><h3>用量趋势</h3><select id="measure" aria-label="趋势指标"><option value="tokens">总 Token</option><option value="input">输入 Token</option><option value="output">输出 Token</option><option value="calls">调用次数</option></select></div><div id="bars"></div><small id="legend"></small></article>
 </section>
 <section id="records">
-<div class="between"><h2 id="recordTitle">最近调用</h2><button id="more" class="link">查看全部 <span>→</span></button><select id="status" aria-label="按状态筛选" hidden><option value="">全部状态</option><option value="completed">已完成</option><option value="running">执行中</option><option value="other">未完成</option></select></div>
+<div class="between"><h2 id="recordTitle">最近调用</h2><button id="more" class="link">查看全部 <span>→</span></button><select id="status" aria-label="按状态筛选" hidden><option value="">全部状态</option><option value="completed">已完成</option><option value="running">执行中</option><option value="command_failed">命令失败</option><option value="warning">需核对</option><option value="other">失败或中止</option></select></div>
 <article id="log"></article><div id="pagination" class="row" hidden><button id="prev">上一页</button><small id="page"></small><button id="next">下一页</button></div>
 </section>
 <section id="access" hidden>
@@ -36,6 +40,20 @@
 <p id="feedback" role="status" aria-live="polite"></p>
 </section>
 <section id="settings" hidden>
+<h2>外观</h2>
+<article class="appearance">
+<div class="between"><label for="followTheme">跟随 Antigravity 主题</label><input type="checkbox" id="followTheme" role="switch" checked disabled></div>
+<small>切换后即时预览。点击下方「保存设置」保留选择。</small>
+<div class="between" id="manualTheme" hidden><label for="theme">固定配色</label><select id="theme" disabled><option value="light">浅色</option><option value="dark">深色</option></select></div>
+</article>
+<h2>任务耗时提醒</h2>
+<article class="appearance reminders">
+<div class="between"><label for="longMinutes">累计运行时间</label><select id="longMinutes" disabled>
+<option value="0">关闭</option><option value="5">5 分钟</option><option value="10">10 分钟</option><option value="15" selected>15 分钟</option><option value="30">30 分钟</option><option value="60">60 分钟</option></select></div>
+<div class="between"><label for="idleMinutes">连续未收到新事件</label><select id="idleMinutes" disabled>
+<option value="0">关闭</option><option value="1">1 分钟</option><option value="3" selected>3 分钟</option><option value="5">5 分钟</option><option value="10">10 分钟</option><option value="15">15 分钟</option></select></div>
+<small>保存后，面板会提示达到阈值的任务。没有新事件时，Codex 仍可能在计算。提醒不会中断任务。</small>
+</article>
 <div class="between"><div class="row"><h2>codex_exec</h2><span class="tag">所有项目</span></div><small id="saveState"></small></div>
 <article class="editor">
 <div class="between"><label for="description">工具描述</label><button class="link" id="resetDescription" disabled>恢复默认</button></div>
@@ -44,12 +62,39 @@
 <div class="between"><label for="command">调用命令</label><button class="link" id="resetCommand" disabled>恢复默认</button></div>
 <small id="cmdHelp">保留 <code>--model {model}</code> 和 <code>--effort {effort}</code>。任务原文通过标准输入传递。</small>
 <textarea id="command" spellcheck="false" rows="3" aria-describedby="cmdHelp" disabled></textarea>
-<div class="hints"><span><code>{model}</code> gpt-6.3-astra</span><span><code>{effort}</code> xhigh / max</span></div>
+<div class="hints"><span><code>{model}</code> <span id="modelHint"></span></span><span><code>{effort}</code> <span id="effortHint"></span></span></div>
 <div class="between editorFoot"><span id="saveNotice" role="status" aria-live="polite"></span><div class="row"><button id="discard" disabled>放弃更改</button><button id="save" disabled>保存设置</button></div></div>
 </article>
 </section>
-<section id="policy" hidden><h2>运行策略</h2><article id="details"></article>
-<h2>统计说明</h2><article class="notes"><p>从 0.4.0 起，本机记录通过插件发起的任务。连接检查、打开面板和刷新额度都不会调用模型。日期按任务开始时的本地时间统计。</p><p>总 Token 为输入与输出之和（输入含缓存），取自 Codex CLI 的用量事件。早期记录只有总数时，输入和输出显示「—」。账号额度百分比包含其他客户端的使用，不能直接折算为插件消耗。失败和中止的任务也可能产生用量。</p><p>用量记录在本机保存项目文件夹名、时间、档位、状态和 Token 用量。不会保存任务内容和回复。</p></article></section>
-<footer><span class="row"><i></i>gpt-6.3-astra</span><span>xhigh / max</span><button id="accessLink" class="link">项目权限 →</button></footer>
+<section id="policy" hidden><div class="between"><h2>运行策略</h2><span class="tag">所有项目</span></div>
+<article id="details">
+<div><span>Codex CLI</span><span id="cliVersion">正在检查…</span></div>
+<div><span>登录状态</span><span id="login">—</span></div>
+<div><label for="model">固定模型</label><select id="model" disabled></select></div>
+<div><label for="effortMode">推理强度</label><select id="effortMode" disabled></select></div>
+<div><label for="identityMode">会话识别</label><select id="identityMode" disabled>
+<option value="session">按主会话（默认）· 同一会话只允许升级</option>
+<option value="strict">严格识别 · 无法确认独立任务时用 max</option>
+<option value="call">每次独立 · 使用请求档位</option>
+</select></div>
+<p id="policyHint"></p>
+<div><label for="maxConcurrent">并发上限</label><select id="maxConcurrent" disabled></select></div>
+<p id="queueHint">本机所有项目共享名额。写入范围重叠的任务依次执行。调低上限不会中止已启动的任务。</p>
+<div><span>任务入口</span><span>codex_exec</span></div>
+<div><span>插件版本</span><span id="policyVersion"></span></div>
+<div class="between editorFoot"><span id="policyNotice" role="status"></span><div class="row"><button id="discardPolicy" disabled>放弃更改</button><button id="savePolicy" disabled>保存策略</button></div></div>
+</article>
+<h2>统计说明</h2><article class="notes"><p>调用记录按 Antigravity 主会话分组，标题来自本机的会话索引。未识别的调用单独列出。日期按任务开始时的本地时间统计。</p><p>首页用量卡片以亿为单位，悬停在数字上可查看精确值。总 Token 为输入与输出之和（输入含缓存），取自 Codex CLI 的用量事件。早期记录只有总数时，输入和输出显示「—」。账号额度百分比包含其他客户端的使用，不能直接折算为插件消耗。失败和中止的任务也可能产生用量。</p><p>插件记录项目文件夹名、会话标识摘要、模型、时间、档位、状态和用量。不会保存任务原文、计划内容或回复。</p></article></section>
+<footer><span class="row"><i></i><span id="currentModel">—</span></span><span id="currentEffort"></span><button id="accessLink" class="link">项目权限 →</button></footer>
 </main>
+<dialog id="aliasDialog" aria-labelledby="aliasTitle">
+<form id="aliasForm">
+<h2 id="aliasTitle">设置会话别名</h2>
+<small id="aliasSource"></small>
+<input id="aliasName" type="text" autocomplete="off" aria-label="会话别名" maxlength="60" placeholder="输入本机显示名称">
+<small>仅在本机 AgyDex 显示。留空保存可恢复原名称。</small>
+<p class="warn" id="aliasError" role="alert"></p>
+<div class="row"><button type="button" id="aliasCancel">取消</button><button type="submit" id="aliasSave">保存别名</button></div>
+</form>
+</dialog>
 <script>/*app*/</script></body></html>

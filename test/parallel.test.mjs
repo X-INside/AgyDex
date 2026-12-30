@@ -1,0 +1,277 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import {randomUUID} from 'node:crypto';
+import {fileURLToPath,pathToFileURL} from 'node:url';
+import {setTimeout as sleep} from 'node:timers/promises';
+import {Client} from '@modelcontextprotocol/sdk/client/index.js';
+import {StdioClientTransport} from '@modelcontextprotocol/sdk/client/stdio.js';
+import {hookResult} from '../src/context.mjs';
+import {digest,stateFile} from '../src/effort.mjs';
+import {tryLock} from '../src/lock.mjs';
+import {readSettings,saveSettings} from '../src/settings.mjs';
+import {preflight} from '../scripts/check-upgrade.mjs';
+
+const plugin=fileURLToPath(new URL('../',import.meta.url));
+const worker=new URL('./queue-worker.mjs',import.meta.url).href;
+async function until(condition,description,ms=4500) {
+  const end=Date.now()+ms;
+  while(Date.now()<end) {
+    if(await condition())return;
+    await sleep(25);
+  }
+  assert.fail(description);
+}
+async function setup(t,maxConcurrent=3) {
+  const home=fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(),'agydex-queue-')));
+  const project=path.join(home,'project'),config=path.join(home,'.gemini/config');
+  const dir=path.join(config,'codex-bridge-state'),id=randomUUID(),session=randomUUID();
+  const file=name=>path.join(project,name),exists=name=>fs.existsSync(file(name));
+  const clients=[];
+  t.after(async()=>{
+    await Promise.allSettled(clients.map(c=>c.close()));
+    fs.rmSync(home,{recursive:true,force:true,maxRetries:5});
+  });
+  fs.mkdirSync(project);
+  fs.mkdirSync(path.join(config,'projects'),{recursive:true});
+  fs.writeFileSync(path.join(config,'projects',id+'.json'),JSON.stringify({id,name:'test',
+    projectResources:{resources:[{folderUri:pathToFileURL(project).href}]}}));
+  fs.writeFileSync(path.join(config,'codex-bridge.json'),JSON.stringify({codexPath:process.execPath}));
+  fs.writeFileSync(file('exec'),'import('+JSON.stringify(worker)+');');
+  fs.writeFileSync(file('counter'),'0');
+  const limit=n=>saveSettings({...readSettings(dir),maxConcurrent:n},dir);
+  limit(maxConcurrent);
+  const start=name=>until(()=>exists(name+'.started'),name+' should start');
+  const openGate=name=>fs.writeFileSync(file(name+'.open'),'');
+  const get=name=>JSON.parse(fs.readFileSync(file(name),'utf8'));
+  async function open(inline=true) {
+    const client=new Client({name:'test-host',version:'1'},{capabilities:inline?
+      {extensions:{'io.modelcontextprotocol/ui':{mimeTypes:['text/html;profile=mcp-app']}}}:{}});
+    const transport=new StdioClientTransport({command:process.execPath,args:[path.join(plugin,'dist/server.cjs')],
+      cwd:home,env:{HOME:home,USERPROFILE:home,CODEX_HOME:path.join(home,'.codex'),PLUGIN_ROOT:plugin},stderr:'pipe'});
+    transport.stderr.resume();
+    await client.connect(transport);
+    clients.push(client);
+    const call=(name,args={},signal)=>client.callTool({name,arguments:args},undefined,{signal,timeout:13000});
+    const signed=(mode,args,conversation=session)=>({...args,...hookResult({hookEventName:'PreToolUse',workspacePaths:[project],
+      rootConversationId:conversation,conversationId:conversation,projectId:id,toolCall:{name:'mcp_codex-bridge_bridge_codex_'+mode,args}},dir).overwrite});
+    const stats=async(view,since)=>(await call('codex_bridge_stats',{view,since})).structuredContent;
+    const enable=async enabled=>{
+      const [p]=(await stats('projects')).projects;
+      const r=await call('codex_bridge_switch',{id,revision:p.revision,enabled});
+      assert.equal(r.structuredContent.projects[0].enabled,enabled);
+    };
+    async function launch(spec,writes,conversation=session) {
+      const prompt=JSON.stringify(spec);
+      const prepared=inline?await call('codex_card',signed('card',{title:spec.name,prompt},conversation)):null;
+      assert.ok(!prepared?.isError,prepared?.content[0]?.text);
+      const {card,view}=prepared?.structuredContent||{};
+      const args=signed('exec',{...(inline?{card}:{prompt}),effort:'xhigh',...(writes===undefined?{}:{writes})},conversation);
+      const ctrl=new AbortController();
+      const result=call('codex_exec',args,ctrl.signal).catch(e=>({isError:true,transport:e.message}));
+      return {view,prepared,result,cancel:()=>ctrl.abort()};
+    }
+    const state=async j=>(await call('codex_card_progress',{view:j.view})).structuredContent;
+    async function status(j,s) {
+      let last;
+      try {await until(async()=>(last=await state(j)).status===s,'expected '+s);}
+      catch(e) {
+        const result=await Promise.race([j.result,sleep(25,'pending')]);
+        assert.fail(e.message+' '+JSON.stringify({last,result,queue:(await stats('activity','')).queue}));
+      }
+    }
+    return {client,call,launch,state,status,stats,enable};
+  }
+  const a=await open();
+  await a.enable(true);
+  return {a,open,openGate,start,get,exists,dir,project,session,limit};
+}
+
+test('a quiet CLI stays observable without repeating text or forwarding tool data to the card',async t=>{
+  const {a,start,openGate,dir}=await setup(t);
+  const job=await a.launch({name:'observed',progress:true,codes:[0],gate:'hold'},['file']);
+  const read=async since=>(await a.call('codex_card_progress',{view:job.view,details:true,since})).structuredContent;
+  await start('observed');
+  let row;
+  try {
+    await until(async()=>(row=await read()).activity==='command_execution','wait for CLI command');
+    assert.equal(row.status,'running');
+    assert.equal(row.health.state,'alive');
+    assert.equal(row.idleMinutes,3);
+    assert.deepEqual(row.feed.blocks.map(b=>b.text),['我正在调用 Wolfram 工具核对计算。']);
+    assert.doesNotMatch(JSON.stringify(row),/private|arguments|private-output|pid/);
+    assert.ok(!(await a.state(job)).feed);
+    const beat=await read(row.revision);
+    assert.equal(beat.revision,row.revision);
+    assert.equal(beat.health.state,'alive');
+    assert.ok(beat.health.checkedAt>row.health.checkedAt);
+    assert.ok(!beat.feed&&!beat.lastEventAt);
+    assert.equal((await read()).lastEventAt,row.lastEventAt);
+  } finally {openGate('hold');}
+  assert.equal((await job.result).content[0].text,'answer observed');
+  await a.status(job,'completed');
+  const finished=await read();
+  assert.ok(!finished.health);
+  assert.equal(finished.feed.blocks[1].commands,1);
+  assert.doesNotMatch(JSON.stringify(finished),/private|answer observed/);
+  const history=path.join(dir,'usage',job.prepared.structuredContent.callId+'.json');
+  assert.doesNotMatch(fs.readFileSync(history,'utf8'),/Wolfram|private|answer observed|checkedAt/i);
+});
+
+test('EOF cancels the effort-lock waiter before launch, even when a different call is active',async t=>{
+  const {a,open,project,dir,session,exists,start}=await setup(t);
+  const observer=await open();
+  const other=await a.launch({name:'witness',gate:'never'},['other.txt'],randomUUID());
+  await start('witness');
+  const release=tryLock(stateFile(project,dir,'session',{session:digest(session)})+'.lock');
+  assert.ok(release);
+  try {
+    const blocked=await a.launch({name:'late'},['result.txt']);
+    await a.status(blocked,'queued');
+    assert.equal((await a.state(blocked)).queueReason,'effort');
+    const close=a.client.close();
+    await observer.status(other,'cancelled');
+    release();
+    await Promise.all([close,other.result,blocked.result]);
+    assert.equal(exists('late.started'),false);
+    assert.equal((await observer.stats('history')).rows.length,1);
+  } finally { release(); }
+});
+
+test('independent MCP processes serialize unknown and same-file writers through actual CLI exit',async t=>{
+  const {a,open,start,openGate,exists,get}=await setup(t);
+  const b=await open();
+  const first=await a.launch({name:'first',gate:'go',tail:'shutdown',increment:true},['counter']);
+  await start('first');
+  const second=await b.launch({name:'second',increment:true},['./counter']);
+  await b.status(second,'queued');
+  assert.equal((await b.state(second)).queueReason,'resource');
+  const independent=await b.launch({name:'other'},['another.txt']);
+  assert.equal((await independent.result).content[0].text,'answer other');
+  const legacy=await a.launch({name:'legacy',increment:true});
+  await a.status(legacy,'queued');
+  openGate('go');
+  assert.equal((await first.result).content[0].text,'answer first');
+  assert.equal((await first.result).structuredContent.status,'returned');
+  assert.equal((await first.result).structuredContent.cliExited,false);
+  assert.equal(exists('second.started'),false);
+  assert.equal(exists('legacy.started'),false);
+  openGate('shutdown');
+  await Promise.all([second.result,legacy.result]);
+  assert.equal(get('second.started').value,1);
+  assert.equal(get('legacy.started').value,2);
+  assert.equal(get('counter'),3);
+});
+
+test('global capacity, queue cancellation, live changes to limits and revocation',async t=>{
+  const {a,open,start,openGate,exists,limit}=await setup(t,1);
+  const b=await open();
+  const one=await a.launch({name:'one',gate:'go'},['a']);
+  await start('one');
+  const cancelled=await b.launch({name:'cancelled'},['b']);
+  await b.status(cancelled,'queued');
+  assert.equal((await b.state(cancelled)).queueReason,'capacity');
+  cancelled.cancel();
+  await b.status(cancelled,'cancelled');
+  const two=await b.launch({name:'two',gate:'go'},['b']);
+  await b.status(two,'queued');
+  const {queue}=await a.stats('activity','');
+  assert.equal(queue.length,1);
+  limit(2);
+  await start('two');
+  const never=await a.launch({name:'never'},['c']);
+  await a.status(never,'queued');
+  await b.enable(false);
+  openGate('go');
+  const results=await Promise.all([one.result,two.result,never.result]);
+  assert.ok(!results[0].isError&&!results[1].isError);
+  assert.ok(results[2].isError);
+  assert.ok(!exists('cancelled.started')&&!exists('never.started'));
+  await until(async()=>(await a.stats('history')).rows.every(r=>r.end),'CLI exits');
+  assert.equal((await b.stats('history')).rows.length,2);
+});
+
+test('each answer remains separate on close completions and command failures are visible',async t=>{
+  const {a,start,openGate,dir}=await setup(t);
+  const jobs=await Promise.all([[0],[-1],[1,0]].map((codes,i)=>a.launch({name:'private'+i,codes,gate:'go'},['private'+i])));
+  await Promise.all(jobs.map((_,i)=>start('private'+i)));
+  openGate('go');
+  const responses=await Promise.all(jobs.map(j=>j.result));
+  assert.equal(new Set(responses.map(r=>r.structuredContent.callId)).size,3);
+  for(const [i,j] of jobs.entries()) {
+    const expected=['completed','command_failed','warning'][i];
+    await a.status(j,expected);
+    const response=responses[i];
+    assert.equal(response.content[0].text,'answer private'+i);
+    assert.equal(!!response.isError,i===1);
+    assert.equal(response.structuredContent.callId,j.prepared.structuredContent.callId);
+    if(i) assert.equal(response.structuredContent.status,expected);
+    const state=await a.state(j);
+    assert.doesNotMatch(JSON.stringify(state),/answer|private/);
+    const result=await a.call('codex_card_result',{view:j.view,key:j.prepared._meta.resultKey});
+    assert.equal(result.structuredContent.answer,'answer private'+i);
+    const other=await a.call('codex_card_result',{view:j.view,key:jobs[(i+1)%jobs.length].prepared._meta.resultKey});
+    assert.ok(other.isError);
+  }
+  for(const file of fs.readdirSync(path.join(dir,'usage'))) {
+    assert.doesNotMatch(fs.readFileSync(path.join(dir,'usage',file),'utf8'),/private|answer|resultKey/);
+  }
+});
+
+test('EOF drops a whole waiting connection without cancelling the owner on another connection',async t=>{
+  const {a,open,start,openGate,dir,exists}=await setup(t,1);
+  const b=await open(false);
+  const first=await a.launch({name:'owner',gate:'done'},['a']);
+  await start('owner');
+  const waiters=await Promise.all([b.launch({name:'other'},['a']),b.launch({name:'capacity'},['b'])]);
+  const queued=async n=>(await a.stats('activity','')).queue.length===n;
+  await until(()=>queued(2),'two listeners');
+  assert.equal(preflight(dir,()=>false).running,3);
+  await b.client.close();
+  await Promise.all(waiters.map(job=>job.result));
+  await until(()=>queued(0),'queue should be empty');
+  assert.equal((await a.state(first)).status,'running');
+  assert.equal(preflight(dir,()=>false).running,1);
+  openGate('done');
+  await first.result;
+  await a.status(first,'completed');
+  await until(()=>preflight(dir,()=>false).ready,'ticket released');
+  assert.equal(exists('capacity.started')||exists('other.started'),false);
+  assert.equal((await a.stats('history')).rows.length,1);
+});
+
+test('three MCP processes share three slots under burst load, never double-book a file or drop a result',async t=>{
+  const {a,open,openGate,start,exists,dir,get}=await setup(t);
+  const clients=[a,...await Promise.all([open(false),open(false)])];
+  const batch=async(i,gate)=>clients[i%3].launch({name:'job'+i,increment:i%4===0,gate},
+    [i%4===0?'counter':'file-'+i],randomUUID());
+  const initial=await Promise.all([0,1,2].map(i=>batch(i,'all')));
+  await Promise.all([0,1,2].map(i=>start('job'+i)));
+  const rest=await Promise.all(Array.from({length:13},(_,i)=>batch(i+3)));
+  const all=[...initial,...rest];
+  try {
+    await until(async()=>(await a.stats('activity','')).queue.length===rest.length,'13 tasks waiting');
+    for(let i=3;i<all.length;i++) assert.equal(exists('job'+i+'.started'),false);
+    for(const file of fs.readdirSync(path.join(dir,'queue')).filter(f=>f.endsWith('.json'))) {
+      const raw=fs.readFileSync(path.join(dir,'queue',file),'utf8');
+      assert.doesNotMatch(raw,/file-|counter|job\d|gate|prompt|session/);
+    }
+  } catch(e) {
+    const ended=await Promise.all(all.map(j=>Promise.race([j.result,sleep(1,null)])));
+    assert.fail(e.message+' '+JSON.stringify(ended));
+  } finally { openGate('all'); }
+  const responses=await Promise.all(all.map(j=>j.result));
+  for(const [i,r] of responses.entries()) assert.equal(r.content?.[0].text,'answer job'+i,JSON.stringify(r));
+  assert.equal(new Set(responses.map(r=>r.structuredContent.callId)).size,all.length);
+  await until(()=>preflight(dir,()=>false).ready,'all tickets released');
+  const {rows}=await a.stats('history');
+  assert.equal(rows.length,all.length);
+  assert.equal(get('counter'),4);
+  const edges=rows.flatMap(r=>[[r.start,1],[r.end,-1]]).sort((a,b)=>a[0]-b[0]||a[1]-b[1]);
+  let running=0,peak=0;
+  for(const [,change] of edges) peak=Math.max(peak,running+=change);
+  assert.equal(peak,3);
+  assert.ok(rows.every(r=>r.status==='completed'));
+});

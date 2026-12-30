@@ -4,13 +4,36 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import {fileURLToPath} from 'node:url';
-import {defaults,parseCommand,readSettings,saveSettings,settingsFile} from '../src/settings.mjs';
+import {defaults,defaultDescription,parseCommand,readSettings,saveSettings,settingsFile} from '../src/settings.mjs';
 import {digest} from '../src/effort.mjs';
 import {runTask} from '../src/run.mjs';
+import {modelOptions,validateChoice} from '../src/options.mjs';
+import {history} from '../src/usage.mjs';
 
 const dir=fs.mkdtempSync(path.join(os.tmpdir(),'bridge-settings-'));
 test.after(()=>fs.rmSync(dir,{recursive:true,force:true}));
 const base='codex exec --model {model} --effort {effort}';
+
+test('new and pre-policy settings use conversation mode while explicit choices survive upgrades',()=>{
+  const root=fs.mkdtempSync(path.join(dir,'default-'));
+  assert.equal(readSettings(root).identityMode,'session');
+  assert.equal(readSettings(root).maxConcurrent,3);
+  const original=defaults.description.split('\n\nFor parallel tasks')[0];
+  fs.writeFileSync(settingsFile(root),JSON.stringify({description:original,command:defaults.command}));
+  assert.equal(readSettings(root).description,defaults.description);
+  assert.equal(readSettings(root).maxConcurrent,3);
+  const description=defaultDescription({...defaults,identityMode:'strict'});
+  fs.writeFileSync(settingsFile(root),JSON.stringify({description,command:defaults.command}));
+  assert.equal(readSettings(root).description,defaults.description);
+  for(const identityMode of ['strict','call']) {
+    const custom={identityMode,description:'My instructions',command:defaults.command};
+    fs.writeFileSync(settingsFile(root),JSON.stringify(custom));
+    const current=readSettings(root);
+    const saved=saveSettings({...current,theme:'dark'},root);
+    assert.equal(saved.identityMode,identityMode);
+    assert.equal(saved.description,custom.description);
+  }
+});
 
 test('settings support quoted Windows paths and protect the dynamic slots',()=>{
   const image=path.win32.join(dir,'Data Set','pic.png');
@@ -29,7 +52,7 @@ test('custom user command is used at runtime, independent of description and pro
     project:{enabled:true,root:dir},prompt:'literal {effort} & "hello" --fake-flag',effort,
     context:{declaration:digest('new'),session:digest('one')}},dir);
   const first=JSON.parse((await run('max')).answer);
-  assert.deepEqual(first.args.slice(0,-3),['exec','--model','gpt-6.3-astra','--effort','max','--color','never']);
+  assert.deepEqual(first.args,['exec','--model','gpt-6.3-astra','--effort','max','--color','never','--json']);
   assert.equal(first.prompt,'literal {effort} & "hello" --fake-flag');
   assert.equal(JSON.stringify(first).includes(custom.description),false);
   saveSettings({...defaults,revision:custom.revision},dir);
@@ -57,4 +80,44 @@ test('custom commands preserve explicit output flags and stdout',async()=>{
     }
     assert.deepEqual(JSON.parse(payload).args,['exec','--model','gpt-6.3-astra','--effort','max',...flags]);
   }
+});
+
+test('catalog filters hidden, unsafe and unsupported choices without exposing model instructions',()=>{
+  const cache=fs.mkdtempSync(path.join(dir,'catalog-'));
+  const model={slug:'example',visibility:'list',base_instructions:'secret',
+    supported_reasoning_levels:[{effort:'high'},{effort:'unknown'}]};
+  fs.writeFileSync(path.join(cache,'models_cache.json'),JSON.stringify({models:[model,
+    {...model,visibility:'hide',slug:'hidden'},{...model,slug:'--option'},{...model,slug:'invalid arg'}]}));
+  const list=modelOptions(defaults,cache);
+  assert.deepEqual(list[0],{model:'example',levels:['high']});
+  assert.equal(list.length,2);
+  const chosen={...defaults,model:'example'};
+  assert.throws(()=>validateChoice(chosen,defaults,list),/推理强度/);
+  validateChoice({...chosen,effortMode:'high'},defaults,list);
+});
+
+test('legacy settings migrate and fixed choices reach the CLI without editing stdin or custom descriptions',async t=>{
+  const root=fs.mkdtempSync(path.join(dir,'fixed-'));
+  const before=process.env.CODEX_HOME;
+  process.env.CODEX_HOME=root;
+  t.after(()=>{if(before===undefined) delete process.env.CODEX_HOME;else process.env.CODEX_HOME=before;});
+  fs.writeFileSync(settingsFile(root),JSON.stringify({description:'custom',command:defaults.command}));
+  const legacy=readSettings(root);
+  assert.equal(legacy.effortMode,'auto');
+  assert.equal(legacy.identityMode,'session');
+  assert.equal(legacy.followTheme,true);
+  const model=modelOptions(legacy).find(m=>m.model!==legacy.model&&m.levels.includes('high'))?.model;
+  assert.ok(model);
+  const saved=saveSettings({...legacy,model,effortMode:'high',theme:'dark',followTheme:false},root);
+  assert.equal(saved.description,'custom');
+  const prompt='do this exactly\n{model} & --effort max';
+  const run=opts=>runTask({cli:{bin:process.execPath,prefix:[fileURLToPath(new URL('./fixture.mjs',import.meta.url))]},
+    project:{enabled:true,root},prompt,context:{session:digest('chat')},...opts},root);
+  for(const args of [{effort:'max'},{}]) {
+    const result=JSON.parse((await run(args)).answer);
+    assert.deepEqual(result.args.slice(0,5),['exec','--model',model,'--effort','high']);
+    assert.equal(result.prompt,prompt);
+  }
+  assert.ok(history(root).rows.every(row=>row.model===model&&row.reason==='fixed_effort'&&row.effort==='high'));
+  await assert.rejects(run({model:legacy.model}),/Only/);
 });

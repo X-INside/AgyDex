@@ -3,21 +3,43 @@ import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js'
 import { z } from 'zod';
 import path from 'node:path';
 import fs from 'node:fs';
+import {randomUUID} from 'node:crypto';
 import { readSettings,settingsFile } from './settings.mjs';
 import { locate, inspectCLI } from './cli.mjs';
-import { readConfig, hostScope, directory, MODEL } from './policy.mjs';
-import { LEVELS, level, describeSeries } from './effort.mjs';
+import { readConfig, hostScope, directory } from './policy.mjs';
+import { LEVELS, level, describeSeries,policyDir } from './effort.mjs';
+import {modelId,effortValue} from './options.mjs';
 import { resolveProject,offMessage } from './projects.mjs';
 import { consumeProof, runHook } from './context.mjs';
 import { cancelAll, runTask } from './run.mjs';
 import { dashboard } from './dashboard.mjs';
+import { registerCards,ticket } from './cards.mjs';
+import { writesInput } from './resources.mjs';
+import { readReceipts } from './receipts.mjs';
 import metadata from '../plugin.json' with {type: 'json'};
 
 const server = new McpServer({ name: metadata.name, version: metadata.version });
+const connection=new AbortController();
+function disconnect() {
+  if(connection.signal.aborted) return;
+  connection.abort(Error('Antigravity connection closed.'));
+  cancelAll();
+}
 // PreToolUse supplies project and bridge_context after tool selection.
 const hostFields={project:z.string().optional(),bridge_context:z.string().optional()};
-const fields={prompt:z.string(),model:z.literal(MODEL).optional(),effort:level};
-const execInput=z.object({...fields,...hostFields}).strict();
+const execFields={model:modelId.optional(),effort:effortValue.optional(),writes:writesInput,...hostFields};
+const execInput=z.object({prompt:z.string(),...execFields}).strict();
+const cardInput=z.object({card:ticket,...execFields}).strict();
+let inline=false;
+function execDescription(settings) {
+  return inline?'First prepare one codex_card with the prompt. Call codex_exec with its card immediately. The final answer returns automatically in the background.\n\n'+settings.description:settings.description;
+}
+function toolSchema({model,effortMode}) {
+  const effort=effortMode==='auto'?level:z.enum([...new Set([effortMode,...LEVELS])]).optional()
+    .describe('AgyDex will use the fixed effort '+effortMode+'.');
+  const task=inline?{card:ticket.describe('One-use card from codex_card.')}:{prompt:z.string()};
+  return z.object({...task,model:z.literal(model).optional(),effort,writes:writesInput}).passthrough();
+}
 
 function response(data) {
   return { content: [{ type: 'text', text: JSON.stringify(data, null, 2) }], structuredContent: data };
@@ -28,16 +50,28 @@ async function current(args,mode,local=false) {
   const root=directory(args.project || (scope.roots?.length===1?scope.roots[0]:undefined));
   const proof=consumeProof(root,mode,args);
   if(args.bridge_context!==undefined && !proof) throw Error('无法验证本次调用所属的 Antigravity 项目，请在该项目内重试。');
-  return {selected:resolveProject(root,scope,proof), context:proof?.context??null};
+  const selected=resolveProject(root,scope,proof);
+  function authorize() {
+    const next=resolveProject(root,scope,proof);
+    if(!next.enabled) throw Error(offMessage);
+    if(next.id!==selected.id||next.revision!==selected.revision||next.root!==selected.root)
+      throw Error('等待期间项目已变更，未启动任务。');
+  }
+  return {selected,authorize,context:proof?.context??null,
+    projectId:proof?.projectId,workspace:proof?.workspace};
 }
 
 async function doctor(args,local=false) {
-  const report={plugin:metadata.version,model:MODEL,allowed_efforts:LEVELS,minimum_effort:'max',
-    downgrade_allowed:false,identity_source:'unverified',scope:'unavailable',enabled:false,ready:false};
+  const settings=readSettings();
+  const auto=settings.effortMode==='auto',perCall=auto&&settings.identityMode==='call';
+  const report={plugin:metadata.version,model:settings.model,max_concurrent:settings.maxConcurrent,allowed_efforts:auto?LEVELS:[settings.effortMode],
+    minimum_effort:auto?(perCall?'xhigh':'max'):settings.effortMode,identity_mode:settings.identityMode,
+    downgrade_allowed:perCall,identity_source:'unverified',scope:'unavailable',enabled:false,ready:false};
   try {
+    if(settings.invalid) throw Error('请检查 AgyDex 调用设置。');
     const {selected,context}=await current(args,'doctor',local);
     Object.assign(report,{project:selected.root,project_name:selected.name,scope:selected.source,
-      enabled:selected.enabled,...describeSeries(selected.root,context)});
+      enabled:selected.enabled,...describeSeries(selected.root,context,policyDir,settings)});
     if(!report.enabled) report.reason=offMessage;
     else {
       const config=readConfig();
@@ -56,43 +90,88 @@ server.registerTool('codex_doctor', {
   annotations: { readOnlyHint: true, openWorldHint: false, idempotentHint: true },
 }, async args => response(await doctor(args)));
 
+let advertised=readSettings();
+const {cards,cardTool,reader,answerTool}=registerCards(server,current,hostFields,connection.signal);
 const execTool=server.registerTool('codex_exec',{
   title:'Codex CLI',
-  description:'Codex CLI',
-  inputSchema:z.object(fields).passthrough(),
+  description:advertised.description,
+  inputSchema:toolSchema(advertised),
   annotations:{readOnlyHint:false,destructiveHint:true,idempotentHint:false,openWorldHint:true},
   _meta:{ui:{visibility:['model']}},
 },async(raw,extra)=>{
-  const args=execInput.parse(raw);
-  const {selected,context}=await current(args,'exec');
-  if(!selected.enabled) throw Error(offMessage);
-  const {prompt,effort,model}=args;
-  const {answer}=await runTask({cli:locate(readConfig()),project:selected,prompt,effort,model,context,signal:extra.signal});
-  return {content:[{type:'text',text:answer}]};
+  const signal=AbortSignal.any([connection.signal,extra.signal]);
+  signal.throwIfAborted();
+  const args=(inline?cardInput:execInput).parse(raw);
+  const scope=await current(args,'exec');
+  signal.throwIfAborted();
+  const {selected,context}=scope;
+  let callId;
+  const run=(prompt,live={callId:randomUUID()})=>{
+    callId=live.callId;
+    if(!selected.enabled) throw Error(offMessage);
+    return runTask({cli:locate(readConfig()),project:selected,prompt,effort:args.effort,model:args.model,context,
+      writes:args.writes,authorize:scope.authorize,signal,live});
+  };
+  let result;
+  try {result=inline?await cards.execute(scope,args.card,signal,run):await run(args.prompt);}
+  catch(error) {
+    if(!callId) throw error;
+    return {isError:true,content:[{type:'text',text:error.message}],
+      structuredContent:{callId,status:signal.aborted?'cancelled':'failed'}};
+  }
+  const {answer,status,commandStats,cliExited}=result;
+  const content=[{type:'text',text:answer}];
+  if(status==='command_failed'||status==='warning') {
+    const {succeeded,failed,unknown}=commandStats;
+    content.push({type:'text',text:'AgyDex #'+callId.slice(0,8)+' · 请核对命令结果。成功 '+succeeded+
+      '，非零退出 '+failed+'，退出码未知 '+unknown+'。请勿自动重复执行。'});
+  }
+  return {content,structuredContent:{callId,cliExited,commandStats,status:!cliExited&&status==='completed'?'returned':status},
+    ...(status==='command_failed'?{isError:true}:{})};
 });
 
+// Negotiate before the first tools/list. Headless clients keep the original
+// one-call schema. A long-running inline tool is only rendered on completion.
+server.server.oninitialized=()=>{
+  inline=!!server.server.getClientCapabilities()?.extensions?.['io.modelcontextprotocol/ui'];
+  cardTool.enabled=reader.enabled=answerTool.enabled=inline;
+  execTool.inputSchema=toolSchema(advertised);
+  execTool.description=execDescription(advertised);
+};
+
 async function main() {
-  const [op, dir] = process.argv.slice(2);
+  const [op, dir, ...flags] = process.argv.slice(2);
   if (op === 'hook') return runHook();
+  if(op==='receipts') {
+    if(flags.length>1||flags.length&&flags[0]!=='--follow') throw Error('Usage: receipts <agy-conversation-uuid> [--follow]');
+    for await(const record of readReceipts(dir,{follow:flags.length>0})) console.log(JSON.stringify(record));
+    return;
+  }
   if (op) {
     if(op!=='doctor') throw Error('请在 Antigravity → AgyDex → 项目权限 中设置是否允许调用 Codex CLI。');
     const value=await doctor({project:path.resolve(dir||'.')},true);
     console.log(JSON.stringify(value, null, 2));
     return;
   }
-  function updateDescription(settings) {
-    if(execTool.description!==settings.description) execTool.update({description:settings.description});
+  function updateTool(settings) {
+    if(settings.revision===advertised.revision) return;
+    const schemaChanged=settings.model!==advertised.model||settings.effortMode!==advertised.effortMode;
+    // SDK update({paramsSchema}) rebuilds a stripping object and loses PreToolUse fields.
+    if(schemaChanged) execTool.inputSchema=toolSchema(settings);
+    const description=execDescription(settings);
+    if(schemaChanged||execTool.description!==description) execTool.update({description});
+    advertised=settings;
   }
-  updateDescription(readSettings());
-  dashboard(server,updateDescription);
+  dashboard(server,updateTool);
   // The global sidebar and project sessions may use distinct MCP processes.
   fs.watchFile(settingsFile(),{persistent:false,interval:1000},()=>{
-    try {updateDescription(readSettings());} catch { /* A busy file will be read on the next call. */ }
+    try {updateTool(readSettings());} catch { /* A busy file will be read on the next call. */ }
   });
-  process.stdin.once('end', cancelAll);
-  process.stdin.once('close', cancelAll);
-  process.on('SIGINT', () => { cancelAll(); process.stdin.destroy(); });
-  process.on('SIGTERM', () => { cancelAll(); process.stdin.destroy(); });
+  server.server.onclose=disconnect;
+  process.stdin.once('end', disconnect);
+  process.stdin.once('close', disconnect);
+  process.on('SIGINT', () => { disconnect(); process.stdin.destroy(); });
+  process.on('SIGTERM', () => { disconnect(); process.stdin.destroy(); });
   await server.connect(new StdioServerTransport());
 }
 main().catch(error => { console.error(error.message); process.exitCode = 1; });

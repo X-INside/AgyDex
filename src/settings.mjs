@@ -2,14 +2,26 @@ import fs from 'node:fs';
 import path from 'node:path';
 import {randomUUID} from 'node:crypto';
 import {digest,policyDir} from './effort.mjs';
-import {MODEL} from './policy.mjs';
+import {preferences,validateChoice} from './options.mjs';
+import {tryLock} from './lock.mjs';
 
-export const defaults=Object.freeze({
-  description:[
+function originalDescription({model,effortMode,identityMode}) {
+  const choice=effortMode==='auto'?'Choose xhigh or max by difficulty.'+
+    (identityMode==='call'?'':' Never downgrade within a '+(identityMode==='session'?'conversation.':'task series.')):
+    'Effort is fixed at '+effortMode+'.';
+  return [
     'Use local Codex CLI in an isolated context. Proactively delegate substantial implementation, large feature or data pipelines, remote multi-GPU training, full evaluations, and noisy debugging or log verification.',
     'Keep algorithm design, task contracts, independent review and key decisions in the main conversation. Delegate complete tasks and choose what Codex should do and return to keep the main context small.',
-    'Model: gpt-6.3-astra. Choose xhigh or max by difficulty. Never downgrade within a task series.'
-  ].join('\n\n'),
+    'Model: '+model+'. '+choice
+  ].join('\n\n');
+}
+export function defaultDescription(options) {
+  return originalDescription(options)+'\n\nFor parallel tasks, declare all project-relative outputs in writes and keep each prompt within those paths. '+
+    'Use [] for read-only tasks or omit writes to reserve the project. Report every returned task separately, even if several notifications arrive together. Check command failures before claiming success.';
+}
+const base=preferences.parse({});
+export const defaults=Object.freeze({
+  ...base,description:defaultDescription(base),
   command:'codex exec --model {model} --effort {effort} --no-read-memories --disable apps --disable plugins --ephemeral --skip-git-repo-check'
 });
 
@@ -49,14 +61,20 @@ export function parseCommand(value) {
   return args;
 }
 
-export function renderCommand(command,effort) {
-  return parseCommand(command).map(v=>v==='{model}'?MODEL:v==='{effort}'?effort:v);
+export function renderCommand(command,effort,model=defaults.model) {
+  return parseCommand(command).map(v=>v==='{model}'?model:v==='{effort}'?effort:v);
 }
 export const settingsFile=(dir=policyDir)=>path.join(dir,'settings.json');
-function validate({description,command}) {
+function validate(input) {
+  const {description,command}=input;
   if(typeof description!=='string' || !description.trim() || description.includes('\0')) throw Error('工具描述不能为空。');
   parseCommand(command);
-  return {description:description.replaceAll('\r\n','\n'),command:command.trim()};
+  const options=preferences.parse(input);
+  const normalized=description.replaceAll('\r\n','\n');
+  const strict={...options,identityMode:'strict'};
+  const legacy=normalized===originalDescription(options)||input.identityMode===undefined&&
+    [defaultDescription(strict),originalDescription(strict)].includes(normalized);
+  return {...options,description:legacy?defaultDescription(options):normalized,command:command.trim()};
 }
 
 export function readSettings(dir=policyDir) {
@@ -72,22 +90,22 @@ export function readSettings(dir=policyDir) {
 }
 
 export function saveSettings(input,dir=policyDir) {
-  const value=validate(input);
   const file=settingsFile(dir);
   fs.mkdirSync(dir,{recursive:true,mode:0o700});
   const lock=file+'.lock',tmp=file+'.'+randomUUID()+'.tmp';
-  let fd;
+  const release=tryLock(lock);
+  if(!release) throw Error('另一窗口正在保存设置，请稍后重试。');
   try {
-    fd=fs.openSync(lock,'wx',0o600);
-    if(readSettings(dir).revision!==input.revision) throw Error('设置已在其他窗口更改，请重新读取后再编辑。');
+    const previous=readSettings(dir);
+    if(previous.revision!==input.revision) throw Error('设置已在其他窗口更改，请重新读取后再编辑。');
+    const value=validate({...previous,...input});
+    validateChoice(value,previous);
+    if(value.description===defaultDescription(previous)) value.description=defaultDescription(value);
     fs.writeFileSync(tmp,JSON.stringify(value,null,2)+'\n',{flag:'wx',mode:0o600,flush:true});
     fs.renameSync(tmp,file);
     return readSettings(dir);
   } finally {
-    if(fd!==undefined) {
-      fs.closeSync(fd);
-      fs.unlinkSync(lock);
-      try { fs.unlinkSync(tmp); } catch {}
-    }
+    try { fs.unlinkSync(tmp); } catch {}
+    release();
   }
 }

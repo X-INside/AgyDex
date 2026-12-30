@@ -8,11 +8,15 @@ import {digest,policyDir} from './effort.mjs';
 const ttl = 5 * 60 * 1000;
 const uuid = /^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/i;
 const hashed = z.string().regex(/^[a-f0-9]{64}$/);
-const receipt = z.object({session:hashed.optional(), declaration:hashed.optional(), binding:hashed,
+const receipt = z.object({session:hashed.optional(), caller:hashed.optional(), declaration:hashed.optional(), binding:hashed,
   workspace:hashed,projectId:z.string().max(256).optional(),created:z.number().int()}).strict();
 
 function binding(root, mode, args) {
-  return digest(JSON.stringify([key(root), mode, args.prompt, args.effort, args.model || MODEL]));
+  // Keep the original omitted-model sentinel compatible with a running pre-upgrade server.
+  const fields=[key(root), mode, args.prompt, args.effort, args.model || MODEL];
+  if(mode==='card'||args.card!==undefined) fields.push(args.card,args.title);
+  if(args.writes!==undefined) fields.push({writes:args.writes});
+  return digest(JSON.stringify(fields));
 }
 
 function sweep(folder, now) {
@@ -30,7 +34,7 @@ function sweep(folder, now) {
 export function hookResult(event, dir = policyDir, now = Date.now()) {
   if (event?.hookEventName !== 'PreToolUse') return {};
   const call = event.toolCall;
-  const match = /^mcp_+codex[-_]bridge_+bridge_+codex_(exec|doctor)$/.exec(call?.name || '');
+  const match = /^mcp_+codex[-_]bridge_+bridge_+codex_(exec|doctor|card)$/.exec(call?.name || '');
   if (!match) return {};
   const empty = {overwrite:{bridge_context:''}};
   try {
@@ -46,13 +50,16 @@ export function hookResult(event, dir = policyDir, now = Date.now()) {
     // delegated task text. An unfamiliar conversation alone is insufficient.
     const text = typeof event.lastUserInput === 'string' ? event.lastUserInput.normalize('NFKC').trim() : '';
     const goal = /^(?:\/delegate-codex\s+)?独立新任务\s*:\s*(\S[\s\S]*)$/u.exec(text)?.[1];
-    const declaration = known && goal && event.conversationId.toLowerCase() === id.toLowerCase()
+    const child=known && event.conversationId.toLowerCase() !== id.toLowerCase();
+    const declaration = known && goal && !child
       ? digest(goal.replace(/\s+/gu,' ')) : undefined;
     const folder = path.join(dir,'pending');
     fs.mkdirSync(folder,{recursive:true,mode:0o700});
     sweep(folder,now);
     const token = randomUUID();
+    // A child can delegate directly. Its parent still owns effort and grouping.
     const entry = {created:now,session:known?digest(id.toLowerCase()):undefined,declaration,
+      caller:child?digest(event.conversationId.toLowerCase()):undefined,
       workspace:digest(JSON.stringify(roots.map(key).sort())),
       projectId:uuid.test(event.projectId)?event.projectId:undefined,
       binding:binding(root,match[1],args)};
@@ -61,7 +68,7 @@ export function hookResult(event, dir = policyDir, now = Date.now()) {
   } catch { return empty; }
 }
 
-// A missing, expired, replayed, misdirected or altered receipt always means max.
+// A missing, expired, replayed, misdirected or altered receipt cannot attest identity.
 export function consumeProof(root,mode,args,dir = policyDir,now = Date.now()) {
   const token = args.bridge_context;
   if (typeof token !== 'string' || !uuid.test(token)) return null;
@@ -72,7 +79,7 @@ export function consumeProof(root,mode,args,dir = policyDir,now = Date.now()) {
     const entry = receipt.parse(JSON.parse(fs.readFileSync(taken,'utf8')));
     if (entry.created > now || now-entry.created > ttl || entry.binding !== binding(root,mode,args)) return null;
     return {workspace:entry.workspace,projectId:entry.projectId,
-      context:entry.session?{session:entry.session,declaration:entry.declaration}:null};
+      context:entry.session?{session:entry.session,caller:entry.caller,declaration:entry.declaration,hookAt:entry.created}:null};
   } catch { return null; }
   finally { try { fs.unlinkSync(taken); } catch { /* Already spent. */ } }
 }

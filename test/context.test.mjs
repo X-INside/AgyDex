@@ -30,7 +30,8 @@ function submit(dir,e,effort='xhigh') {
   e.toolCall.args.effort=effort;
   const args={...e.toolCall.args,...hookResult(e,dir).overwrite};
   const context=consumeContext(root,'exec',args,dir);
-  return reserveEffort({root,task:args.prompt,effort,context},dir);
+  return reserveEffort({root,task:args.prompt,effort,context,
+    settings:{model:'example',effortMode:'auto',identityMode:'strict'}},dir);
 }
 test.after(()=>fs.rmSync(home,{recursive:true,force:true}));
 
@@ -82,6 +83,18 @@ test('ambiguous attribution locks earlier live sessions; no ticket, wrong projec
   assert.equal(result.identity_source,'unverified');
 });
 
+test('verified child caller is distinct from the root and only hashes cross the receipt',()=>{
+  const dir=scratch(),e=event();
+  e.conversationId=randomUUID().toUpperCase();
+  const args={...e.toolCall.args,...hookResult(e,dir).overwrite};
+  const receipt=fs.readFileSync(path.join(dir,'pending',args.bridge_context+'.json'),'utf8');
+  assert.ok(!receipt.includes(e.conversationId)&&!receipt.includes(rootId));
+  const got=consumeContext(root,'exec',args,dir);
+  assert.equal(got.session,digest(rootId));
+  assert.equal(got.caller,digest(e.conversationId.toLowerCase()));
+  assert.equal(got.declaration,undefined);
+});
+
 test('tickets are one-use, short lived and bound to arguments, tool and root',()=>{
   const dir=scratch();
   const e=event();
@@ -107,6 +120,32 @@ test('migration preserves prior maxima and detects repeats without keeping legac
   const saved=JSON.parse(fs.readFileSync(file,'utf8'));
   assert.equal(saved.version,2);
   assert.ok(saved.series.every(s=>s.effort==='max' && s.id!=='v020-id'));
+});
+
+test('default isolates verified roots, shares child conversations and keeps per-call overrides separate',()=>{
+  const dir=scratch();
+  function choose(e,effort='xhigh',identityMode) {
+    e.toolCall.args.effort=effort;
+    const args={...e.toolCall.args,...hookResult(e,dir).overwrite};
+    const context=consumeContext(root,'exec',args,dir);
+    const settings=identityMode?{model:'example',effortMode:'auto',identityMode}:undefined;
+    return reserveEffort({root,task:args.prompt,context,effort,settings},dir);
+  }
+  const first=event(rootId,'继续'),second=event(randomUUID(),'继续');
+  assert.equal(choose(first).effort,'xhigh');
+  assert.equal(choose(second).effort,'xhigh');
+  assert.equal(choose(first).effort,'xhigh');
+  assert.equal(choose(first,'max').effort,'max');
+  assert.equal(choose({...first,conversationId:randomUUID()}).effort,'max');
+  assert.equal(describeSeries(home,{session:digest(rootId)},dir,
+    {effortMode:'auto',identityMode:'session'}).minimum_effort,'max');
+  assert.equal(choose(second).effort,'xhigh');
+  assert.equal(choose({...first,rootConversationId:undefined}).effort,'max');
+  assert.equal(choose(second).effort,'xhigh');
+  assert.equal(choose(first,'xhigh','call').effort,'xhigh');
+  assert.equal(choose(first).effort,'max');
+  assert.equal(choose(second,'xhigh','strict').effort,'max');
+  assert.equal(choose(second).effort,'xhigh');
 });
 
 test('compiled native hook passes one receipt to the MCP doctor without any inference',async()=>{

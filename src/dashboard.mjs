@@ -2,18 +2,25 @@ import fs from 'node:fs';
 import path from 'node:path';
 import {registerAppResource,registerAppTool,RESOURCE_MIME_TYPE} from '@modelcontextprotocol/ext-apps/server';
 import {z} from 'zod';
-import {history} from './usage.mjs';
+import {createHistoryReader} from './usage.mjs';
+import {queuedTasks} from './scheduler.mjs';
+import {aliasInput,saveAlias} from './sessions.mjs';
 import {queryQuota} from './quota.mjs';
-import {readConfig,MODEL} from './policy.mjs';
+import {readConfig} from './policy.mjs';
 import {locate,inspectCLI} from './cli.mjs';
 import {projects,switchProject} from './projects.mjs';
-import {defaults,readSettings,saveSettings} from './settings.mjs';
+import {defaults,defaultDescription,readSettings,saveSettings} from './settings.mjs';
+import {preferences,modelOptions} from './options.mjs';
 import metadata from '../plugin.json' with {type:'json'};
 
 const uri='ui://codex-bridge/dashboard.html';
 const result=structuredContent=>({content:[{type:'text',text:'AgyDex'}],structuredContent});
 const annotations={readOnlyHint:true,destructiveHint:false,idempotentHint:true,openWorldHint:false};
-export function dashboard(server,updateDescription) {
+function editor(settings) {
+  return {settings,defaults:{...defaults,description:defaultDescription(settings)},models:modelOptions(settings)};
+}
+export function dashboard(server,updateTool) {
+  const usage=createHistoryReader();
   const resource={mimeType:RESOURCE_MIME_TYPE,_meta:{ui:{prefersBorder:false}}};
   registerAppResource(server,'AgyDex',uri,resource,async()=>{
     const dir=typeof __dirname==='string'?__dirname:path.resolve('dist');
@@ -30,14 +37,14 @@ export function dashboard(server,updateDescription) {
   let pending;
   registerAppTool(server,'codex_bridge_settings',{
     title:'保存调用设置',description:'Save the dashboard editor values.',
-    inputSchema:z.object({description:z.string(),command:z.string(),revision:z.string()}).strict(),
+    inputSchema:preferences.partial().extend({description:z.string(),command:z.string(),revision:z.string()}).strict(),
     _meta:{ui:{visibility:['app']}},
     annotations:{readOnlyHint:false,destructiveHint:false,idempotentHint:false,openWorldHint:false},
   },async args=>{
     try {
       const settings=saveSettings(args);
-      updateDescription(settings);
-      return result({settings,defaults});
+      updateTool(settings);
+      return result(editor(settings));
     } catch(e) {
       return result({error:e.code?'无法保存调用设置，请检查文件权限或稍后重试。':e.message});
     }
@@ -49,21 +56,37 @@ export function dashboard(server,updateDescription) {
     _meta:{ui:{visibility:['app']}},
     annotations:{readOnlyHint:false,destructiveHint:false,idempotentHint:true,openWorldHint:false},
   },async args=>result({projects:switchProject(args)}));
+  registerAppTool(server,'codex_bridge_alias',{
+    title:'本机会话别名',description:'Edit a local display name in AgyDex. An empty name restores the original.',
+    inputSchema:aliasInput,_meta:{ui:{visibility:['app']}},
+    annotations:{readOnlyHint:false,destructiveHint:false,idempotentHint:false,openWorldHint:false},
+  },async args=>{
+    try {
+      if(!usage().rows.some(r=>r.session===args.session)) return result({error:'找不到该会话，请刷新记录。'});
+      return result({alias:saveAlias(args)});
+    } catch(e) {return result({error:e.code?'保存别名失败，请稍后重试。':e.message});}
+  });
   registerAppTool(server,'codex_bridge_stats',{
     title:'AgyDex usage',description:'Read-only data for the AgyDex dashboard.',
-    inputSchema:z.object({view:z.enum(['history','account','policy','projects','settings'])}).strict(),
+    inputSchema:z.object({view:z.enum(['history','activity','timeline','account','policy','projects','settings']),since:z.string().optional(),callId:z.string().uuid().optional()}).strict(),
     _meta:{ui:{visibility:['app']}},annotations:{...annotations,openWorldHint:true},
-  },async({view})=>{
-    if(view==='history') return result(history());
+  },async({view,since,callId})=>{
+    if(view==='timeline') return result(callId?usage({callId}):{timeline:null});
+    if(view==='history') {
+      const snapshot=usage({since,force:!since});
+      if(since===undefined) return result({rows:snapshot.rows,skipped:snapshot.skipped});
+      return result({...snapshot,queue:queuedTasks()});
+    }
+    if(view==='activity') return result({...usage({since,activity:true}),queue:queuedTasks()});
     if(view==='projects') return result({projects:projects()});
-    if(view==='settings') return result({settings:readSettings(),defaults});
+    if(view==='settings') return result(editor(readSettings()));
     let config,cli;
     try {config=readConfig();cli=locate(config);}
     catch {return result({error:config?'cli':'policy'});}
     if(view==='policy') {
       try {
         const {version,login,missing}=inspectCLI(cli);
-        return result({version,login,compatible:!missing.length,model:MODEL});
+        return result({version,login,compatible:!missing.length,model:readSettings().model});
       } catch {return result({error:'cli'});}
     }
     pending??=queryQuota(cli).then(({limits})=>({limits,updated:Date.now()})).finally(()=>{pending=null;});

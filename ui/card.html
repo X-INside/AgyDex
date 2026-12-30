@@ -1,0 +1,61 @@
+<!doctype html>
+<html lang="zh-CN"><head>
+  <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>AgyDex · 任务进度</title><style>/*css*/</style>
+</head><body>
+<main id="card" data-state="prepared">
+  <button id="toggle" aria-expanded="false" aria-controls="details">
+    <span class="indicator" title="AgyDex" aria-hidden="true">
+      <!--logo-->
+      <svg class="cross" viewBox="0 0 16 16">
+        <circle cx="8" cy="8" r="6.25"/><path d="m6 6 4 4m-4 0 4-4"/>
+      </svg>
+    </span>
+    <span id="title">Codex 任务</span>
+    <span class="meta"><span id="model">Codex CLI</span><span id="effort" hidden></span></span>
+    <span class="right">
+      <span id="plan" hidden><span class="track"><span id="fill"></span></span><span id="ratio"></span></span>
+      <span class="state" role="status"><span id="state">连接中</span></span>
+      <span id="elapsed"></span>
+    </span>
+    <span class="disclosure"><span id="action">查看详情</span>
+      <svg class="chevron" viewBox="0 0 16 16" aria-hidden="true"><path d="m6 4 4 4-4 4"/></svg>
+    </span>
+  </button>
+  <section id="details" hidden>
+    <div id="summary" hidden></div>
+    <div class="bar">
+      <div class="switch" role="group" aria-label="任务详情">
+        <button id="showProgress" aria-controls="progress" aria-pressed="true">进展</button>
+        <button id="showSteps" aria-controls="steps" aria-pressed="false">时间线</button>
+        <button id="showResult" aria-controls="answer" aria-pressed="false">结果</button>
+        <button id="showPrompt" aria-controls="instruction" aria-pressed="false">Prompt</button>
+      </div>
+      <span id="task"></span>
+      <button id="copy" hidden><svg viewBox="0 0 20 20" aria-hidden="true"><rect x="7" y="7" width="10" height="10" rx="2"/><path d="M4 13H3V3h10v1"/></svg><span id="copied">复制</span></button>
+    </div>
+    <div id="progress">
+      <div id="health" hidden>
+        <span id="process"></span><span id="freshness"></span>
+      </div>
+      <div class="stream">
+        <div id="feed" tabindex="0" role="log" aria-label="Codex 公开进展" aria-live="polite"></div>
+        <button id="latest" hidden>↓ 最新进展</button>
+      </div>
+    </div>
+    <div id="steps" hidden>
+      <div id="trace">正在连接任务…</div>
+    </div>
+    <div id="facts" hidden></div>
+    <pre id="instruction" tabindex="0" hidden></pre>
+  </section>
+  <div id="warning" role="alert" hidden></div>
+  <section id="delivery" hidden aria-label="本项回复">
+    <div id="replyBar" class="bar">
+      <span>Codex 回复 <span id="replyId"></span></span>
+      <button id="copyReply" aria-label="复制本项回复">复制</button>
+    </div>
+    <pre id="answer" tabindex="0" aria-live="polite"></pre>
+  </section>
+</main><script>/*app*/</script>
+</body></html>

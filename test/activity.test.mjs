@@ -1,0 +1,133 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import {meter,createHistoryReader,history} from '../src/usage.mjs';
+import {track} from '../src/activity.mjs';
+import {commandSummary,reminders,replyStatus} from '../ui/timeline.mjs';
+import {checkResponse} from '../scripts/check-response.mjs';
+
+const selection={effort:'max',requested_effort:'xhigh',effort_reason:'unverified_context'};
+function scratch(t) {
+  const dir=fs.mkdtempSync(path.join(os.tmpdir(),'agydex-activity-'));
+  t.after(()=>fs.rmSync(dir,{recursive:true,force:true}));
+  return dir;
+}
+const item=(verb,id,exit_code,type='command_execution')=>({type:'item.'+verb,item:{
+  type,id,exit_code,command:'private command',aggregated_output:'private output',text:'private words'}});
+
+test('timeline preserves overlapping commands and file edits without logging payloads',()=>{
+  const data={start:100,commands:0};
+  const log=track(data);
+  log.event({type:'turn.started'},110);
+  log.event(item('started','a'),120);
+  log.event(item('updated','a'),121);
+  log.event(item('started','b'),130);
+  log.event(item('completed','a',1),150);
+  log.event(item('completed','a',1),151);
+  log.event(item('completed','b',0),155);
+  log.event(item('started','c',undefined,'file_change'),170);
+  log.event(item('completed','c',undefined,'file_change'),180);
+  log.event({type:'turn.completed'},190);
+  log.close(200);
+  assert.deepEqual(data.timeline.stages.map(s=>[s.kind,s.at,s.end]),[
+    ['starting',100,110],['working',110,120],['command_execution',120,150],['command_execution',130,155],
+    ['working',155,170],['file_change',170,180],['working',180,190],['finishing',190,200]]);
+  assert.equal(data.commands,2);
+  assert.deepEqual(data.commandStats,{succeeded:1,failed:1,unknown:0});
+  assert.doesNotMatch(JSON.stringify(data),/private/);
+});
+
+test('completed timelines load on demand, retain totals across truncation and include missing exit codes',t=>{
+  const dir=scratch(t);
+  const job=meter(dir,'example','exec',selection,Date.now());
+  const read=createHistoryReader(dir);
+  for(let n=0;n<70;n++) {
+    job.event(item('started',n));
+    job.event(item('completed',n,0));
+    job.event(item('completed',n,0));
+  }
+  job.event(item('completed','failure',-1));
+  job.event(item('completed','unknown'));
+  const live=read().rows[0];
+  assert.ok(live.lastEventAt>=live.start);
+  assert.ok(live.timeline.omitted>0);
+  job.finish('completed');
+  const row=read().rows[0];
+  assert.equal(row.timeline,undefined);
+  assert.equal(row.hasTimeline,true);
+  assert.equal(row.commands,72);
+  assert.equal(row.status,'warning');
+  assert.deepEqual(row.commandStats,{succeeded:70,failed:1,unknown:1});
+  assert.equal(commandSummary(row),'命令 72 条 · 成功 70 · 非零退出 1 · 退出码未知 1');
+  const {timeline}=read({callId:row.id});
+  assert.equal(timeline.stages.length,48);
+  assert.equal(timeline.stages[0].kind,'starting');
+  assert.ok(timeline.stages.some(s=>s.endOnly&&s.code===-1));
+  assert.ok(timeline.stages.some(s=>s.endOnly&&s.code===null));
+  assert.equal(read({callId:'unavailable'}).timeline,null);
+  assert.doesNotMatch(fs.readFileSync(path.join(dir,'usage',row.id+'.json'),'utf8'),/private/);
+});
+
+test('an unanswered command, nonzero exits and old success rows cannot masquerade as clean finishes',t=>{
+  const dir=scratch(t);
+  const start=Date.now();
+  for(const [i,[codes,status,label]] of [
+    [[-1],'command_failed','命令失败'],[[7,0],'warning','需核对'],[[null],'warning','需核对'],
+    [['open'],'warning','需核对'],[[0],'completed','已回传'],[[],'completed','已回传'],
+  ].entries()) {
+    const job=meter(dir,'example','exec',selection,start+i);
+    for(const [id,code] of codes.entries()) {
+      job.event(item('started',id));
+      if(code!=='open') job.event(item('completed',id,code));
+    }
+    job.event({type:'turn.completed'},true);
+    assert.equal(job.outcome().status,status);
+    assert.equal(replyStatus(history(dir).rows[0]),label);
+    job.finish('completed');
+    const row=history(dir).rows[0];
+    assert.equal(row.status,status);
+    const file=path.join(dir,'usage',row.id+'.json');
+    const old={...JSON.parse(fs.readFileSync(file)),status:'completed'};
+    fs.writeFileSync(file,JSON.stringify(old));
+    assert.equal(history(dir).rows[0].status,status);
+    assert.equal(JSON.parse(fs.readFileSync(file)).status,'completed');
+  }
+});
+
+test('reminders distinguish elapsed and quiet time, honor settings and stop on completion',()=>{
+  const row={start:0,hasTimeline:true,status:'running'};
+  assert.equal(reminders(row,{},179999).length,0);
+  assert.equal(reminders(row,{},180000).length,1);
+  assert.equal(reminders(row,{},900000).length,2);
+  row.lastEventAt=899999;
+  assert.equal(reminders(row,{},900000).length,1);
+  assert.equal(reminders(row,{longMinutes:0,idleMinutes:0},9900000).length,0);
+  assert.equal(reminders({...row,status:'cancelled'},{},9900000).length,0);
+  assert.equal(reminders({...row,hasTimeline:false},{longMinutes:0},9900000).length,0);
+});
+
+test('cancelled open command has no invented exit code, plain output has no event timeline',t=>{
+  const dir=scratch(t);
+  const job=meter(dir,'sample','exec',selection,3);
+  job.event(item('started','a'));
+  job.finish('cancelled');
+  const plain=meter(dir,'sample','exec',selection,1,undefined,false);
+  plain.finish('completed');
+  const [stop,raw]=history(dir).rows;
+  const trace=createHistoryReader(dir)({callId:stop.id}).timeline;
+  assert.equal(trace.stages.at(-1).end,stop.end);
+  assert.equal(trace.stages.at(-1).code,undefined);
+  assert.equal(stop.commands,0);
+  assert.equal(raw.hasTimeline,undefined);
+  assert.equal(raw.commands,null);
+});
+
+test('smoke checks distinguish transport-independent content and exact output',()=>{
+  assert.deepEqual(checkResponse(' 3404\r\n','3404'),{matched:true,formatExact:true});
+  assert.deepEqual(checkResponse('waiting\n3404','3404'),{matched:true,formatExact:false});
+  for(const text of ['not 3404','-3404','4\n3404','3404.0','not found']) {
+    assert.equal(checkResponse(text,'3404').matched,false);
+  }
+});
