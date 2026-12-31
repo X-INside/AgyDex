@@ -19,7 +19,7 @@ const done=(n,step_index,result,id=session)=>({step_index,type:'SYSTEM_MESSAGE',
 
 test('receipts follow registered task IDs even if a single planner response combines three answers',()=>{
   const parse=receiptReader(session);
-  const data=[start(4),start(5),start(6),done(5,7,'B'),done(4,8,'A\nwith two lines'),done(6,9,'C'),done(6,9,'C'),
+  const data=[start(4),start(5,session,'mcp_agydex_agydex_codex_exec'),start(6),done(5,7,'B'),done(4,8,'A\nwith two lines'),done(6,9,'C'),done(6,9,'C'),
     {type:'PLANNER_RESPONSE',source:'MODEL',content:'A B C',step_index:10}];
   const receipts=data.map(parse).filter(Boolean);
   assert.deepEqual(receipts.map(r=>[r.task,r.step,r.result]),[['task-5',7,'B'],['task-4',8,'A\nwith two lines'],['task-6',9,'C']]);

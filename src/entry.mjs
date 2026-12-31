@@ -38,7 +38,7 @@ async function connect(spec,host,onChanged) {
   try {
     await client.connect(transport,timeouts);
     const info=client.getServerVersion();
-    if(info?.name!=='codex-bridge'||info.version!==spec.version)throw Error('Runtime version mismatch');
+    if(info?.name!=='agydex'||info.version!==spec.version)throw Error('Runtime version mismatch');
     const {tools}=await client.listTools({},timeouts);
     const required=['codex_exec','codex_doctor','open_codex_bridge','codex_bridge_stats',
       'codex_bridge_settings','codex_bridge_alias','codex_bridge_switch'];
@@ -52,14 +52,14 @@ async function probe(spec) {
   const {client}=await connect(spec);
   try {
     for(const file of ['task-v1','dashboard']){
-      const {contents}=await client.readResource({uri:'ui://codex-bridge/'+file+'.html'},timeouts);
+      const {contents}=await client.readResource({uri:'ui://agydex/'+file+'.html'},timeouts);
       if(!contents[0]?.text)throw Error('Missing AgyDex resource');
     }
   } finally {await client.close();}
 }
 
 async function serve() {
-  const host=new Server({name:'codex-bridge',version:repo.base.version},
+  const host=new Server({name:'agydex',version:repo.base.version},
     {capabilities:{tools:{listChanged:true},resources:{listChanged:true}}});
   const backends=new Map(),cards=new Map(),views=new Map();
   let active,stopping=false,transition=Promise.resolve();

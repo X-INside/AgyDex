@@ -10,12 +10,14 @@ export function hourVersion(now) {
 }
 
 export function stampVersion(root,now=new Date()) {
-  const version=hourVersion(now);
+  // Keep a reserved release slot when two releases are cut in one hour.
+  const reserved=JSON.parse(fs.readFileSync(path.join(root,'plugin.json'),'utf8')).version;
+  const version=/^1\.0\.\d{10}$/.test(reserved)&&reserved>hourVersion(now)?reserved:hourVersion(now);
   const changes=['plugin.json','package.json','package-lock.json'].map(name=>{
     const file=path.join(root,name);
     const before=fs.readFileSync(file,'utf8');
     const data=JSON.parse(before);
-    if(data.name!==(name==='plugin.json'?'codex-bridge':'agydex')) throw Error('Unexpected name in '+name);
+    if(data.name!=='agydex') throw Error('Unexpected name in '+name);
     // Only the root package in the lockfile belongs to AgyDex.
     if(name==='package-lock.json') data.packages[''].version=version;
     data.version=version;

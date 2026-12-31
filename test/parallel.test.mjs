@@ -59,7 +59,7 @@ async function setup(t,maxConcurrent=3) {
     clients.push(client);
     const call=(name,args={},signal)=>client.callTool({name,arguments:args},undefined,{signal,timeout:13000});
     const signed=(mode,args,conversation=session)=>({...args,...hookResult({hookEventName:'PreToolUse',workspacePaths:[project],
-      rootConversationId:conversation,conversationId:conversation,projectId:id,toolCall:{name:'mcp_codex-bridge_bridge_codex_'+mode,args}},dir).overwrite});
+      rootConversationId:conversation,conversationId:conversation,projectId:id,toolCall:{name:'mcp_agydex_agydex_codex_'+mode,args}},dir).overwrite});
     const stats=async(view,since)=>(await call('codex_bridge_stats',{view,since})).structuredContent;
     const enable=async enabled=>{
       const [p]=(await stats('projects')).projects;

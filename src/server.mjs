@@ -17,6 +17,7 @@ import { registerCards,ticket } from './cards.mjs';
 import { writesInput } from './resources.mjs';
 import { continuationInput } from './threads.mjs';
 import { readReceipts } from './receipts.mjs';
+import { cleanupLegacy,restoreLegacy } from './migration.mjs';
 import metadata from '../plugin.json' with {type: 'json'};
 
 const server = new McpServer({ name: metadata.name, version: metadata.version });
@@ -138,6 +139,7 @@ server.server.oninitialized=()=>{
 async function main() {
   const [op, dir, ...flags] = process.argv.slice(2);
   if (op === 'hook') return runHook();
+  if(op==='restore-legacy'&&!dir)return restoreLegacy(__dirname);
   if(op==='receipts') {
     if(flags.length>1||flags.length&&flags[0]!=='--follow') throw Error('Usage: receipts <agy-conversation-uuid> [--follow]');
     for await(const record of readReceipts(dir,{follow:flags.length>0})) console.log(JSON.stringify(record));
@@ -158,6 +160,7 @@ async function main() {
     if(schemaChanged||execTool.description!==description) execTool.update({description});
     advertised=settings;
   }
+  if(metadata.name==='agydex')cleanupLegacy(process.env.PLUGIN_ROOT);
   updateToolRegistration=dashboard(server,updateTool);
   // The global sidebar and project sessions may use distinct MCP processes.
   fs.watchFile(settingsFile(),{persistent:false,interval:1000},()=>{

@@ -28,7 +28,7 @@ const select=(dir,proof,roots=null)=>resolveProject(dir,{roots,source:'mcp'},pro
 function proofFor(dir,mode,projectId,known=true) {
   const args={project:dir,prompt:'check',effort:'xhigh'};
   const event={hookEventName:'PreToolUse',workspacePaths:[dir],projectId,
-    toolCall:{name:'mcp_codex-bridge_bridge_codex_'+mode,args},lastUserInput:'独立新任务：确认'};
+    toolCall:{name:'mcp_agydex_agydex_codex_'+mode,args},lastUserInput:'独立新任务：确认'};
   if(known) event.conversationId=event.rootConversationId=randomUUID();
   return consumeProof(dir,mode,{...args,...hookResult(event,state).overwrite},state);
 }

@@ -61,11 +61,11 @@ async function verifiedAsset(request,file,signal){
   return data;
 }
 
-async function unpack(bytes,folder,signal){
+export async function unpack(bytes,folder,signal,files=payload,prefix='agydex'){
   const zip=await fromBufferPromise(bytes,{strictFileNames:true,validateEntrySizes:true});
   try {
     requireValid(zip.entryCount<=256);
-    const allowed=new Map(payload.map(name=>['codex-bridge/'+name,name]));
+    const allowed=new Map(files.map(name=>[prefix+'/'+name,name]));
     const seen=new Set();
     let size=0;
     for await(const entry of zip.eachEntry()){
@@ -78,13 +78,13 @@ async function unpack(bytes,folder,signal){
       fs.mkdirSync(path.dirname(dest),{recursive:true,mode:0o700});
       await pipeline(await zip.openReadStreamPromise(entry),fs.createWriteStream(dest,{flags:'wx',mode:0o600}),{signal});
     }
-    requireValid(seen.size===payload.length);
+    requireValid(seen.size===files.length);
   } finally {zip.close();}
 }
 
 // Match the installed gateway's startup checks without replacing that
 // gateway (changing its bytes would itself require a full reinstall).
-async function probe(root,candidate,signal){
+export async function probe(root,candidate,signal){
   const client=new Client({name:'agydex-update',version:'1'},{capabilities:{extensions:{
     'io.modelcontextprotocol/ui':{mimeTypes:['text/html;profile=mcp-app']},
   }}});
@@ -96,10 +96,10 @@ async function probe(root,candidate,signal){
     const {tools}=await client.listTools({},opts);
     const names=['codex_exec','codex_doctor','open_codex_bridge','codex_bridge_stats','codex_bridge_update',
       'codex_bridge_settings','codex_bridge_switch','codex_bridge_alias','codex_card','codex_card_progress','codex_card_result'];
-    requireValid(info?.name==='codex-bridge'&&info.version===candidate.version&&names.every(n=>tools.some(t=>t.name===n)),
+    requireValid(info?.name==='agydex'&&info.version===candidate.version&&names.every(n=>tools.some(t=>t.name===n)),
       '新版工具不兼容，请在任务结束后完整升级。');
     for(const name of ['dashboard','task-v1']){
-      const {contents}=await client.readResource({uri:'ui://codex-bridge/'+name+'.html'},opts);
+      const {contents}=await client.readResource({uri:'ui://agydex/'+name+'.html'},opts);
       requireValid(contents[0]?.text,'新版界面资源不可用，已取消更新。');
     }
   } finally {await client.close();}
@@ -154,15 +154,15 @@ export function githubUpdates(root,{request=fetch,now=Date.now}={}){
         const version=data.tag_name.slice(1);
         // Versions have a fixed-width, zero-padded YYYYMMDDHH suffix.
         if(version<=current)return {current,latest:version};
-        const zip=asset(data,'AgyDex.zip',maxBytes);
-        const checksum=asset(data,'AgyDex.zip.sha256',512);
+        const zip=asset(data,'AgyDex-Install.zip',maxBytes);
+        const checksum=asset(data,'AgyDex-Install.zip.sha256',512);
         pending={base,version,zip,checksum,ticket:randomUUID(),expires:now()+10*60000};
         return {current,latest:version,size:zip.size,ticket:pending.ticket};
       }
       requireValid(action==='install'&&offer&&ticket===offer.ticket&&now()<offer.expires&&
         offer.base===base&&offer.version>current,'本次确认已失效，请重新检查更新。');
       const checksum=await verifiedAsset(request,offer.checksum,signal);
-      requireValid(checksum.toString().trim()===offer.zip.hash+'  AgyDex.zip','发布包与 SHA-256 校验文件不一致。');
+      requireValid(checksum.toString().trim()===offer.zip.hash+'  AgyDex-Install.zip','发布包与 SHA-256 校验文件不一致。');
       const bytes=await verifiedAsset(request,offer.zip,signal);
       failure='安装或启动验证失败，请检查安装权限和发布包。';
       const installed=await activate(root,store,offer,bytes,signal);

@@ -19,7 +19,7 @@ const manifest='runtime.json';
 // tool contracts, usage or scheduler state. Those require an idle upgrade.
 export function describe(root) {
   const {version:release,...plugin}=JSON.parse(read(path.join(root,'plugin.json')));
-  if(plugin.name!=='codex-bridge'||!version.test(release)) throw Error('Invalid AgyDex package');
+  if(plugin.name!=='agydex'||!version.test(release)) throw Error('Invalid AgyDex package');
   const abi=hash(JSON.stringify([1,plugin,...fixed.map(name=>fileHash(path.join(root,name)))]));
   const hashes=files.map(name=>fileHash(path.join(root,'dist',name)));
   return {version:release,abi,hashes};

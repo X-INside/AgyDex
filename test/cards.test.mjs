@@ -61,7 +61,7 @@ test('hook binds the exact task ticket and prompt without storing either',()=>{
   const id=randomUUID();
   for(const [mode,args] of [['card',{title:'事务',prompt:'private prompt'}],['exec',{card:'abcd1234ffff4567',effort:'max',writes:['private.mjs']}]]){
     const event={hookEventName:'PreToolUse',rootConversationId:id,conversationId:id,workspacePaths:[root],
-      toolCall:{name:'mcp_codex-bridge_bridge_codex_'+mode,args}};
+      toolCall:{name:'mcp_agydex_agydex_codex_'+mode,args}};
     const bound=()=>({...args,...hookResult(event,root).overwrite});
     const a=bound();
     assert.doesNotMatch(fs.readFileSync(path.join(root,'pending',a.bridge_context+'.json'),'utf8'),/private|abcd1234/);
@@ -131,7 +131,7 @@ test('built desktop MCP creates two distinct views, streams progress and returns
     assert.equal((await call('codex_bridge_switch',{id,revision:p.revision,enabled:true})).structuredContent.projects[0].enabled,true);
     const signed=(mode,args)=>{
       const event={hookEventName:'PreToolUse',rootConversationId:conversation,conversationId:conversation,projectId:id,
-        workspacePaths:[project],toolCall:{name:'mcp_codex-bridge_bridge_codex_'+mode,args}};
+        workspacePaths:[project],toolCall:{name:'mcp_agydex_agydex_codex_'+mode,args}};
       return {...args,...hookResult(event,policy).overwrite};
     };
     const prepare=async prompt=>{

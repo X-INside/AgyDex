@@ -18,13 +18,13 @@ fs.mkdirSync(registry,{recursive:true});
 fs.writeFileSync(path.join(registry,'demo.json'),JSON.stringify({id:'demo',name:'demo',
   projectResources:{resources:[{folderUri:pathToFileURL(root).href}]}}));
 const dist=fileURLToPath(new URL('../dist/server.cjs',import.meta.url));
-const hook=JSON.parse(fs.readFileSync(new URL('../hooks.json',import.meta.url)))['codex-bridge-context'].PreToolUse[0];
+const hook=JSON.parse(fs.readFileSync(new URL('../hooks.json',import.meta.url)))['agydex-context'].PreToolUse[0];
 const scratch=()=>fs.mkdtempSync(path.join(home,'state-'));
 const rootId=randomUUID();
 function event(id=rootId, input='独立新任务：检查采样器', task='audit sampler') {
   return {hookEventName:'PreToolUse',conversationId:id,rootConversationId:id,
     workspacePaths:[root],lastUserInput:input,
-    toolCall:{name:'mcp_codex-bridge_bridge_codex_exec',args:{project:root,effort:'xhigh',prompt:task}}};
+    toolCall:{name:'mcp_agydex_agydex_codex_exec',args:{project:root,effort:'xhigh',prompt:task}}};
 }
 function submit(dir,e,effort='xhigh') {
   e.toolCall.args.effort=effort;
@@ -35,9 +35,9 @@ function submit(dir,e,effort='xhigh') {
 }
 test.after(()=>fs.rmSync(home,{recursive:true,force:true}));
 
-test('hook matches only bridge tools and never accepts a change of identity from task text',()=>{
+test('hook matches only AgyDex tools and never accepts a change of identity from task text',()=>{
   const dir=scratch();
-  for (const name of ['mcp_codex-bridge_bridge_codex_exec','mcp_codex_bridge_bridge_codex_doctor'])
+  for (const name of ['mcp_agydex_agydex_codex_exec','mcp__agydex__agydex__codex_doctor'])
     assert.match(name,new RegExp(hook.matcher));
   const unrelated=event();
   unrelated.toolCall.name='mcp_another_plugin_codex_exec';
@@ -155,7 +155,7 @@ test('default isolates verified roots, shares child conversations and keeps per-
 test('compiled native hook passes one receipt to the MCP doctor without any inference',async()=>{
   const env={...process.env,USERPROFILE:home,HOME:home,CODEX_HOME:path.join(home,'cli')};
   const e=event();
-  e.toolCall={name:'mcp_codex-bridge_bridge_codex_doctor',args:{project:root}};
+  e.toolCall={name:'mcp_agydex_agydex_codex_doctor',args:{project:root}};
   const overwritten=JSON.parse(execFileSync(process.execPath,[dist,'hook'],{env,input:JSON.stringify(e),encoding:'utf8',windowsHide:true}));
   assert.ok(overwritten.overwrite.bridge_context);
   const client=new Client({name:'test-identity',version:'1'});

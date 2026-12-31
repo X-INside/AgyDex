@@ -19,7 +19,7 @@ if(!project||project.startsWith('-')||!model||model.startsWith('-')||extra.some(
   process.exit(2);
 }
 const home=path.join(os.homedir(),'.gemini');
-const root=path.join(home,'config/plugins/codex-bridge');
+const root=path.join(home,'config/plugins/agydex');
 const binary=path.join(home,'bin',process.platform==='win32'?'agy.exe':'agy');
 const client=new Client({name:'agydex-smoke-test',version:'1'});
 async function stats(view,params={}) {
@@ -36,7 +36,7 @@ async function test(label,effort,a,b,resume) {
   const prompt='请只调用一次 AgyDex 的 codex_exec，effort 传 '+effort+'，prompt 原样传「禁止使用工具、读写文件或联网。只输出 '+
     a+' 乘以 '+b+' 的十进制结果。」等待真实返回，成功仅回复工具返回的数字。禁止自行计算、调用其他工具或重试，失败说明错误。';
   const args=['--no-server','--project',project,'--model',model,'--output-format','stream-json','--print-timeout','115s',
-    '--settings',JSON.stringify({permissions:{allow:['mcp(codex-bridge_bridge/codex_exec)']}}),
+    '--settings',JSON.stringify({permissions:{allow:['mcp(agydex_agydex/codex_exec)']}}),
     ...(resume?['--conversation',resume]:[]),'--print',prompt];
   const child=spawn(fs.existsSync(binary)?binary:'agy',args,{windowsHide:true,stdio:['ignore','pipe','inherit']});
   const end=once(child,'close');

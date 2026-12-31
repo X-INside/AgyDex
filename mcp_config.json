@@ -1,6 +1,6 @@
 {
   "mcpServers": {
-    "bridge": {
+    "agydex": {
       "command": "node",
       "args": ["${PLUGIN_ROOT}/dist/entry.cjs"],
       "timeoutSeconds": -1,

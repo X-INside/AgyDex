@@ -157,7 +157,7 @@ test('unusable host roots cannot silently widen scope', async () => {
   assert.deepEqual(scope.roots,[]);
   assert.throws(()=>directory('..'),/absolute/);
   assert.throws(()=>directory(os.homedir()),/home/);
-  const scoped=await hostScope({getClientCapabilities:()=>({})},path.join(root,'.agents','plugins','codex-bridge'),root);
+  const scoped=await hostScope({getClientCapabilities:()=>({})},path.join(root,'.agents','plugins','agydex'),root);
   assert.deepEqual(scoped.roots,[root]);
 });
 

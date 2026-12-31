@@ -9,8 +9,9 @@ import {offMessage} from './projects.mjs';
 import {cardHistory} from './usage.mjs';
 import {queuedTasks} from './scheduler.mjs';
 import {progressLog} from './progress.mjs';
+import metadata from '../plugin.json' with {type:'json'};
 
-const uri='ui://codex-bridge/task-v1.html';
+const uri='ui://'+metadata.name+'/task-v1.html';
 const annotations={readOnlyHint:true,destructiveHint:false,openWorldHint:false};
 const viewKey=z.string().regex(/^[a-f0-9]{32}$/);
 export const ticket=z.string().regex(/^[a-f0-9]{16}$/);

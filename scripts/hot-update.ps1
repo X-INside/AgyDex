@@ -4,10 +4,16 @@ param(
     [Parameter(Mandatory,Position=0,ParameterSetName='Apply')][string]$Zip,
     [Parameter(ParameterSetName='Apply')][string]$Checksum,
     [Parameter(Mandatory,ParameterSetName='Rollback')][switch]$Rollback,
+    [Parameter(Mandatory,ParameterSetName='RestoreLegacy')][switch]$RestoreLegacy,
     [Parameter(Mandatory,ParameterSetName='Status')][switch]$Status
 )
 $ErrorActionPreference='Stop'
 $entry=Join-Path (Split-Path -Parent $PSScriptRoot) 'dist/entry.cjs'
+if ($RestoreLegacy) {
+    & node (Join-Path (Split-Path -Parent $PSScriptRoot) 'dist/server.cjs') restore-legacy
+    if($LASTEXITCODE){throw 'Cannot restore the legacy AgyDex installation'}
+    return
+}
 if ($Status -or $Rollback) {
     $action=if($Status){'status'}else{'rollback'}
     & node $entry $action
@@ -17,7 +23,7 @@ if ($Status -or $Rollback) {
 $zipFile=(Get-Item -LiteralPath $Zip).FullName
 if(!$Checksum){$Checksum="$zipFile.sha256"}
 $line=[IO.File]::ReadAllText((Get-Item -LiteralPath $Checksum).FullName).Trim()
-if ($line -notmatch '^([a-f0-9]{64})  AgyDex\.zip$'){throw 'Invalid AgyDex.zip.sha256'}
+if ($line -notmatch '^([a-f0-9]{64})  AgyDex-Install\.zip$'){throw 'Invalid AgyDex-Install.zip.sha256'}
 $expected=$Matches[1]
 Add-Type -AssemblyName System.IO.Compression
 $stream=[IO.File]::OpenRead($zipFile)
@@ -31,7 +37,7 @@ try {
         foreach($file in @('plugin.json','mcp_config.json','hooks.json','skills/delegate-codex/SKILL.md',
                            'dist/entry.cjs','dist/runtime.json','dist/server.cjs','dist/THIRD-PARTY.txt',
                            'dist/app.html','dist/card.html')){
-            $item=$archive.GetEntry("codex-bridge/$file")
+            $item=$archive.GetEntry("agydex/$file")
             if(!$item -or $item.Length -gt 32MB){throw "Missing or invalid $file"}
             $target=Join-Path $dir $file
             [IO.Directory]::CreateDirectory((Split-Path -Parent $target))|Out-Null

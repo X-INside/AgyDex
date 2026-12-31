@@ -56,7 +56,7 @@ function fixture(t){
   const calls=[],assets=new Map();
   function publish(bytes,checksum=hash(bytes)){
     data.assets=[];
-    for(const [name,body] of [['AgyDex.zip',bytes],['AgyDex.zip.sha256',Buffer.from(checksum+'  AgyDex.zip\r\n')]]){
+    for(const [name,body] of [['AgyDex-Install.zip',bytes],['AgyDex-Install.zip.sha256',Buffer.from(checksum+'  AgyDex-Install.zip\r\n')]]){
       const link='https://github.com/X-INside/AgyDex/releases/download/v'+next+'/'+name;
       assets.set(link,body);
       data.assets.push({name,state:'uploaded',size:body.length,browser_download_url:link,digest:'sha256:'+hash(body)});
@@ -86,7 +86,7 @@ function build(home,change=()=>{}){
   }
   change(home);
   fs.writeFileSync(path.join(home,'dist/runtime.json'),JSON.stringify(describe(home)));
-  return [...files,'dist/runtime.json'].map(name=>['codex-bridge/'+name,fs.readFileSync(path.join(home,name))]);
+  return [...files,'dist/runtime.json'].map(name=>['agydex/'+name,fs.readFileSync(path.join(home,name))]);
 }
 
 test('GitHub check cannot switch versions, follow arbitrary URLs, select previews or downgrade',async t=>{
@@ -101,7 +101,7 @@ test('GitHub check cannot switch versions, follow arbitrary URLs, select preview
   data.prerelease=true;
   assert.ok((await check()).error);
   data.prerelease=false;
-  data.assets[0].browser_download_url='https://example.com/AgyDex.zip';
+  data.assets[0].browser_download_url='https://example.com/AgyDex-Install.zip';
   assert.ok((await check()).error);
   assert.deepEqual([...new Set(calls)],[url]);
   assert.equal(store.selected().current,store.base.id);

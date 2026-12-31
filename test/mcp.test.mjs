@@ -10,7 +10,7 @@ import {ListRootsRequestSchema} from '@modelcontextprotocol/sdk/types.js';
 
 const plugin = fileURLToPath(new URL('../', import.meta.url));
 const metadata = JSON.parse(fs.readFileSync(path.join(plugin,'plugin.json'),'utf8'));
-const mcp = JSON.parse(fs.readFileSync(path.join(plugin,'mcp_config.json'))).mcpServers.bridge;
+const mcp = JSON.parse(fs.readFileSync(path.join(plugin,'mcp_config.json'))).mcpServers.agydex;
 
 test('Antigravity runs codex_exec in the background without the default MCP deadline', () => {
   // Zero restores the host default of 180 seconds. A negative value disables it.

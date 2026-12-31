@@ -12,13 +12,15 @@ import {projects,switchProject} from './projects.mjs';
 import {defaults,defaultDescription,readSettings,saveSettings} from './settings.mjs';
 import {preferences,modelOptions} from './options.mjs';
 import {githubUpdates} from './updates.mjs';
+import {migrationStatus} from './migration.mjs';
 import metadata from '../plugin.json' with {type:'json'};
 
-const uri='ui://codex-bridge/dashboard.html';
+const uri='ui://'+metadata.name+'/dashboard.html';
 const result=structuredContent=>({content:[{type:'text',text:'AgyDex'}],structuredContent});
 const annotations={readOnlyHint:true,destructiveHint:false,idempotentHint:true,openWorldHint:false};
 function editor(settings) {
-  return {settings,defaults:{...defaults,description:defaultDescription(settings)},models:modelOptions(settings)};
+  return {settings,defaults:{...defaults,description:defaultDescription(settings)},models:modelOptions(settings),
+    ...(metadata.name==='codex-bridge'?{migration:migrationStatus(metadata.version)}:{})};
 }
 export function dashboard(server,updateTool) {
   const usage=createHistoryReader();

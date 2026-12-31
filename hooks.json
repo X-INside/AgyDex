@@ -1,8 +1,8 @@
 {
-  "codex-bridge-context": {
+  "agydex-context": {
     "PreToolUse": [
       {
-        "matcher": "^mcp_+codex[-_]bridge_+bridge_+codex_(exec|doctor|card)$",
+        "matcher": "^mcp_+agydex_+(agydex_+)?codex_(exec|doctor|card)$",
         "hooks": [
           {"type": "command", "command": "node ./dist/server.cjs hook", "timeout": 5}
         ]

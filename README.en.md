@@ -9,7 +9,7 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/X-INside/AgyDex/releases/latest/download/AgyDex.zip">Download AgyDex.zip</a> · <a href="#update-while-tasks-are-running">Update an existing installation</a> · English · <a href="README.md">简体中文</a> · <a href="LICENSE">MIT</a>
+  <a href="https://github.com/X-INside/AgyDex/releases/latest/download/AgyDex-Install.zip">Download AgyDex-Install.zip</a> · <a href="#update-while-tasks-are-running">Update an existing installation</a> · English · <a href="README.md">简体中文</a> · <a href="LICENSE">MIT</a>
 </p>
 
 **Gemini in Antigravity** is good at talking through a rough idea, explaining trade-offs, and turning requirements into tasks with clear acceptance criteria. **GPT in Codex CLI** excels at sustained implementation work, editing across files, running tests, and fixing failures as they surface. **AgyDex** brings those strengths together.
@@ -45,49 +45,62 @@ The payment investigation started second and finished first. With both cards exp
 
 You need Antigravity with plugin support, Node.js 22+ on `PATH`, and a signed-in Codex CLI. The default is `gpt-6.3-astra` with `xhigh` and `max`. Choose a model and level available to your account in 运行策略. The dashboard is in Chinese.
 
-### Option 1 · Ask an agent to install AgyDex (recommended)
+### First installation
 
-Copy the entire block into an agent that can download files and work on your computer. It covers both new installations and upgrades.
-
-```text
-Install or update the AgyDex plugin for Antigravity for my Windows user account.
-Check Node.js 22+, Codex CLI, and codex login status. Tell me if a dependency or login is missing.
-Download the prebuilt plugin and its checksum from these URLs. Verify SHA-256 and stop if it differs.
-https://github.com/X-INside/AgyDex/releases/latest/download/AgyDex.zip
-https://github.com/X-INside/AgyDex/releases/latest/download/AgyDex.zip.sha256
-
-If the installed codex-bridge contains scripts\hot-update.ps1, use that script with -Zip and the official archive.
-On success, check active.version with -Status and stop. On failure, report the error without replacing files or restarting.
-For first installs and migration from older versions, check for running or queued tasks. Back up the plugin before updating.
-Extract the ZIP into "%USERPROFILE%\.gemini\config\plugins". It already contains the codex-bridge folder.
-Keep my settings and permissions. Do not enable projects or close my current session.
-Check plugin.json and dist\server.cjs under codex-bridge. If agy is available, validate in PowerShell.
-agy plugin validate --strict "$HOME\.gemini\config\plugins\codex-bridge"
-Report the install path, version, and checks. Do not run a model request to test the plugin.
-```
-
-### Option 2 · Install manually
-
-Download **[AgyDex.zip](https://github.com/X-INside/AgyDex/releases/latest/download/AgyDex.zip)**. No Git or npm build is needed. GitHub's automatic source archives require a build.
-
-1. Finish any active delegations and exit Antigravity. Back up any hand-edited files inside the plugin folder.
-2. Extract **AgyDex.zip** into `%USERPROFILE%\.gemini\config\plugins\`. The archive already contains the `codex-bridge` folder. Allow file replacement when updating.
-
-If you prefer PowerShell, run this command from the folder containing the downloaded ZIP for step 2.
+Download [AgyDex-Install.zip](https://github.com/X-INside/AgyDex/releases/latest/download/AgyDex-Install.zip) and [its SHA-256 checksum](https://github.com/X-INside/AgyDex/releases/latest/download/AgyDex-Install.zip.sha256). Verify the checksum and extract the ZIP into `%USERPROFILE%\.gemini\config\plugins\`. It includes the `agydex/` directory and requires no Git or npm build. You can also run this PowerShell command from the download directory.
 
 ```powershell
-Expand-Archive -LiteralPath .\AgyDex.zip -DestinationPath "$HOME\.gemini\config\plugins" -Force
+Expand-Archive -LiteralPath .\AgyDex-Install.zip -DestinationPath "$HOME\.gemini\config\plugins"
 ```
+
+Start Antigravity and open **AgyDex → 项目权限** to enable trusted local projects. New projects start disabled. There should be one AgyDex installation under `plugins/agydex/`. The plugin ID and MCP server name are both `agydex`.
+
+<details>
+<summary>Installation prompt for an agent</summary>
+
+```text
+Install or update AgyDex for my Windows user. Check Node.js 22+, Codex CLI, login status and existing plugins in ~/.gemini/config/plugins/.
+Use the latest official release at https://github.com/X-INside/AgyDex . If only codex-bridge is installed, download AgyDex.zip and AgyDex.zip.sha256 and pass the ZIP to its installed scripts/hot-update.ps1 -Zip. Wait for automatic migration.
+For an existing agydex installation use AgyDex-Install.zip and its checksum with the installed updater. Do not downgrade.
+For a first install, verify the SHA-256 of AgyDex-Install.zip and extract it into ~/.gemini/config/plugins/.
+Stop if the installation conflicts with another directory, a required script is missing or verification fails. Preserve preferences, permissions and history. Do not enable projects, restart the host or call a model. Confirm that the directory, plugin ID and MCP server name are agydex.
+```
+
+</details>
 
 ### Update while tasks are running
 
-**Upgrading from v1.0.2026123017**　This version already ships with the update script. Run the following block in PowerShell once to download the two official v1.0.2026123111 assets and apply them using your installed script. Leave Antigravity running.
+**Existing users should update in place.** Installing a second copy next to the old plugin can prevent automatic migration.
+
+| Current installation | How to update |
+| --- | --- |
+| v1.0.2026123111 with an update button | Select **插件设置 → 检查更新 → 确认热更新** (Plugin settings → Check for updates → Confirm). In narrow windows open 更多 first. |
+| v1.0.2026123017 with an update script | Run the one-time PowerShell block below. Future updates are available from the panel. |
+| Already using `agydex` | Continue using the panel. For manual updates use `AgyDex-Install.zip` and its checksum. |
+
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="assets/preferences-dark.png">
+    <img src="assets/preferences-light.png" width="880" alt="Plugin settings with the update button at the upper right. Sample data.">
+  </picture>
+</p>
+
+**Migration**　The legacy updater selects [AgyDex.zip](https://github.com/X-INside/AgyDex/releases/latest/download/AgyDex.zip) and [its checksum](https://github.com/X-INside/AgyDex/releases/latest/download/AgyDex.zip.sha256). This compatibility archive contains the full new installation. The updater verifies and tests the new backend, waits for running and queued work to finish, moves the original directory into `~/.gemini/config/plugin-backups/`, installs `agydex` and preserves the enabled state. If the destination directory or plugin configuration already exists, migration stops to avoid overwriting it.
+
+AgyDex continues to use `~/.gemini/config/codex-bridge.json` and `~/.gemini/config/codex-bridge-state/` for CLI configuration, preferences, project permissions, history, aliases and Codex thread mappings. If you maintain external tool rules, check any references to the old name against `agydex_agydex/codex_exec`. Migration does not grant additional external tool permissions.
+
+If Windows locks the legacy working directory, AgyDex moves its contents into the backup and retries removing the empty directory after the host releases it or on the next launch. If the old name stays visible or files remain locked, restart Antigravity and agy when idle.
+
+<details>
+<summary>One-time migration command for versions with a script only</summary>
+
+Run this in Windows PowerShell. It downloads the v1.0.2026123112 compatibility assets for your installed script to verify. If you have an earlier version without a script, finish outstanding work, exit Antigravity, back up the old plugin outside `plugins` and follow the first installation instructions.
 
 ```powershell
 & {
     $ErrorActionPreference = 'Stop'
     $update = "$HOME\.gemini\config\plugins\codex-bridge\scripts\hot-update.ps1"
-    $version = '1.0.2026123111'
+    $version = '1.0.2026123112'
     $current = (& $update -Status | ConvertFrom-Json).active.version
     if (!$current) { throw 'Cannot read the active AgyDex version.' }
     if ([version]$current -ge [version]$version) { Write-Output "Already on v$current"; return }
@@ -97,42 +110,24 @@ Expand-Archive -LiteralPath .\AgyDex.zip -DestinationPath "$HOME\.gemini\config\
         Invoke-WebRequest -UseBasicParsing -Uri "$url/$file" -OutFile (Join-Path $dir.FullName $file)
     }
     & $update -Zip (Join-Path $dir.FullName 'AgyDex.zip')
-    & $update -Status
+    Write-Output 'Migration queued. AgyDex will switch folders when idle.'
 }
 ```
+</details>
 
-Check that `active.version` is `1.0.2026123111`. The fixed launcher version in `entry` can stay unchanged. Save any pending edits and reopen the AgyDex panel to load the new settings tab.
-
-**Updating from the dashboard**　Select **插件设置 → 检查更新** (Plugin settings → Check for updates). In a narrow window, open 更多 first. Review the new version and download size, then select 确认热更新 within 10 minutes. If the confirmation expires, check again. An equal or older release cannot replace your version.
-
-<p align="center">
-  <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="assets/preferences-dark.png">
-    <img src="assets/preferences-light.png" width="880" alt="Plugin settings with the update button at the upper right, theme previews and task reminders. Sample data.">
-  </picture>
-</p>
-
-The dashboard checks [GitHub Releases](https://github.com/X-INside/AgyDex/releases/latest) on demand and sends no project, conversation or usage data. After confirmation it downloads [AgyDex.zip](https://github.com/X-INside/AgyDex/releases/latest/download/AgyDex.zip) and [its checksum](https://github.com/X-INside/AgyDex/releases/latest/download/AgyDex.zip.sha256), verifies both asset digests, checks the SHA-256 and launcher compatibility, and tests the new backend before switching. Checksums verify integrity. Use only trusted releases.
-
-- **Existing work**　Running tasks, queued tasks and prepared cards stay with their original backend. Write locks last until the CLI exits. New work uses the new version. Settings and project access are preserved.
-- **Offline update and rollback**　Save both files in one directory and run the following commands there. To roll back, run the last line separately after removing the leading comment marker.
+**Verify migration**　Save unsaved edits and reopen AgyDex. If Antigravity caches the old name or holds a directory lock, restart it when idle. The migration status is in `~/.gemini/config/codex-bridge-state/agydex-migration.json`. For manual recovery, wait for outstanding work to finish and uncomment the desired line. Use `-Rollback` for a regular backend rollback under the same launcher, or `-RestoreLegacy` to restore the installation from before the rename.
 
 ```powershell
-$update = "$HOME\.gemini\config\plugins\codex-bridge\scripts\hot-update.ps1"
-& $update -Zip .\AgyDex.zip
+$update = "$HOME\.gemini\config\plugins\agydex\scripts\hot-update.ps1"
 & $update -Status
+# & $update -Zip .\AgyDex-Install.zip
 # & $update -Rollback
+# & $update -RestoreLegacy
 ```
 
-Runtimes live under `~/.gemini/config/codex-bridge-state/runtimes/` per installation. **If the script is missing or the launcher is incompatible**, wait for all delegations to finish, quit Antigravity and use the manual installation steps above. Overwriting the plugin, restarting MCP or exiting Antigravity can interrupt running tasks.
+Updates run on request. AgyDex checks official [GitHub Releases](https://github.com/X-INside/AgyDex/releases/latest) without sending project, conversation or usage data. Confirm within 10 minutes. The updater checks SHA-256, launcher compatibility, tools and UI resources before switching. Use only trusted releases.
 
-### Enable a project after installation
-
-After first installation or a full upgrade, start Antigravity and open **AgyDex → 项目权限** to check project access. New projects start disabled. Turning a project off blocks new calls and leaves running tasks alone. Hot updates require no restart or new permissions.
-
-**Upgrading from AgyShuttle or Codex Bridge?** Keep the folder name `codex-bridge`. Your project switches, settings, usage history, and the `codex_exec` tool name carry over. Check that the manifest is at `plugins\codex-bridge\plugin.json`.
-
-[Release notes](https://github.com/X-INside/AgyDex/releases/latest) · [SHA-256 checksum](https://github.com/X-INside/AgyDex/releases/latest/download/AgyDex.zip.sha256) · [Build from source](#development)
+[Release notes](https://github.com/X-INside/AgyDex/releases/latest) · [Build from source](#development)
 
 ## Try it
 
@@ -252,7 +247,7 @@ codex exec --model {model} --effort {effort} --no-read-memories --disable apps -
 - **Reasoning** · In automatic mode, the main model requests `xhigh` or `max` and the session policy below applies. A fixed effort overrides the caller's suggestion. History still groups calls by conversation.
 - **Context** · New threads skip saved Codex memories and disable Apps and Plugins by default. Resume and fork omit the new-prompt memory flags. The old default template migrates automatically. A custom `--ephemeral` flag still takes priority. Commands with a custom working directory, output file, remote endpoint or manual thread selection skip automatic reuse.
 - **Local history** · Codex CLI stores resumable conversations locally. AgyDex keeps only thread mappings, read-only flags and cumulative usage in `threads/`. Choose 每次使用临时会话 in 运行策略 → Codex 上下文 for isolated calls. Existing history stays on disk. Earlier ephemeral tasks cannot be restored.
-- **Long tasks** · [AgyDex](mcp_config.json) sets `bridge.timeoutSeconds` to `-1`. This disables Antigravity’s connection and tool call timeouts for this MCP server. Tasks can run past three minutes and you can still cancel them manually. Restart Antigravity only after replacing the MCP configuration during a full upgrade.
+- **Long tasks** · [AgyDex](mcp_config.json) sets `agydex.timeoutSeconds` to `-1`. This disables Antigravity’s connection and tool call timeouts for this MCP server. Tasks can run past three minutes and you can still cancel them manually. Restart Antigravity only after replacing the MCP configuration during a full upgrade.
 - **Permissions** · Enable only projects you trust. Codex may change files in the working tree. The default template leaves sandbox, approval, and network behavior to Codex CLI. A project switch does not grant SSH access. Noninteractive operations that require approval may fail.
 
 | Session policy in automatic mode | Behavior |
@@ -313,7 +308,7 @@ If a custom command already sets `--json`, `-o`, or `--output-last-message`, Agy
 From the **target project's root**, run this diagnostic without starting a model turn.
 
 ```powershell
-$bridge = Join-Path $HOME '.gemini\config\plugins\codex-bridge\dist\server.cjs'
+$bridge = Join-Path $HOME '.gemini\config\plugins\agydex\dist\server.cjs'
 node $bridge doctor .
 ```
 
@@ -339,9 +334,9 @@ npm.cmd run package
 npm.cmd test
 ```
 
-`npm.cmd run package` sets the version in the plugin manifest, package manifest, and lockfile to `1.0.YYYYMMDDHH` using local time. It then builds `dist/` and creates `release/v1.0.YYYYMMDDHH/AgyDex.zip` and its checksum separately from the 0.1 series. Both series use the same `codex-bridge` plugin ID. Enable only one version at a time. Packages built within the same hour share a version. Running `npm.cmd run build` keeps the existing version. Tests use temporary projects and a simulated CLI without paid model calls.
+Run `npm.cmd run package` to create the installation ZIP, migration ZIP and checksums in `release/v1.0.YYYYMMDDHH/`. The packager uses local time or a later reserved version slot. It reuses the v1.0.2026123111 launcher from a local release or downloads it from GitHub and verifies the pinned hash. `npm.cmd run build` preserves the current version. Tests use temporary projects and a simulated CLI.
 
-**The optional live test consumes model quota and creates usage records.** After installation, run this from the source directory using a trusted, enabled project and an available Antigravity model. It uses `agy --no-server --print` with a process-local `--settings` grant for `mcp(codex-bridge_bridge/codex_exec)`. Persistent permissions stay unchanged.
+**The optional live test consumes model quota and creates usage records.** After installation, run this from the source directory using a trusted, enabled project and an available Antigravity model. It uses `agy --no-server --print` with a process-local `--settings` grant for `mcp(agydex_agydex/codex_exec)`. Persistent permissions stay unchanged.
 
 ```powershell
 node scripts/test-agy.mjs AgyDex gemini-4-neon-low
