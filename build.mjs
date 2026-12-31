@@ -3,11 +3,14 @@ import path from 'node:path';
 import fs from 'node:fs';
 import {fileURLToPath} from 'node:url';
 import {describe} from './src/releases.mjs';
+import {skillBanner} from './src/skill.mjs';
 
 process.chdir(path.dirname(fileURLToPath(import.meta.url)));
 const result = await build({
   entryPoints: ['src/server.mjs'], outfile: 'dist/server.cjs',
   bundle: true, platform: 'node', target: 'node22', format: 'cjs',
+  banner: {js:skillBanner(fs.readFileSync('src/delegate-codex/SKILL.md','utf8'))},
+  define: {AGYDEX_INITIAL_SKILL:JSON.stringify(fs.readFileSync('skills/delegate-codex/SKILL.md','utf8'))},
   minify: true, legalComments: 'inline', metafile: true,
 });
 const gateway = await build({

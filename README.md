@@ -71,6 +71,8 @@ Expand-Archive -LiteralPath .\AgyDex-Install.zip -DestinationPath "$HOME\.gemini
 
 打开 **AgyDex → 插件设置 → 检查更新**，发现新版本后点击 **确认热更新**。窄窗口先点「更多」。正在运行的任务会继续执行，新任务使用更新后的版本。
 
+**委派规范** · 标准安装目录中的 `delegate-codex/SKILL.md` 随当前版本同步。队列有任务时会等到空闲，手动编辑过的文件会保留。首次安装或从旧版升级时，首次加载新版 MCP 服务后同步。已有会话可能缓存旧说明，可新建会话读取新版，无需重装插件。
+
 如果提示**入口不兼容**，请等执行中和排队的任务结束，退出 Antigravity 和 agy。将 `plugins/agydex/` 备份到 `plugins/` 之外，再按[首次安装](#首次安装)解压完整安装包。配置文件 `~/.gemini/config/agydex.json` 和数据目录 `~/.gemini/config/agydex/` 独立于插件目录，替换插件时请保留它们。其他路径中的数据不会自动导入。
 
 <p align="center">
@@ -295,7 +297,9 @@ npm.cmd test
 
 运行 `npm.cmd run package` 在 `release/v1.0.YYYYMMDDHH/` 生成 `AgyDex-Install.zip` 和 `AgyDex-Install.zip.sha256`。安装和热更新共用这两个文件。发布正式版时保持文件名不变，版本号须高于上一版。使用 `npm.cmd run build` 可保留当前版本号。测试使用临时项目和模拟 CLI。
 
-发布前用上一版正式安装包验证热更新和回滚。宿主固定加载入口、钩子、MCP 配置和 `SKILL.md`，修改这些文件会影响热更新兼容性。委派规则和默认工具描述分别维护在 [delegation.mjs](src/delegation.mjs) 和 [settings.mjs](src/settings.mjs)。
+修改主会话的委派规范请编辑 [src/delegate-codex/SKILL.md](src/delegate-codex/SKILL.md)。构建时正文随服务端打包并校验。[同步逻辑](src/skill.mjs)只读取已启用版本的正文，不在每次调用中重复发送。Codex 端的规则和默认工具描述分别维护在 [delegation.mjs](src/delegation.mjs) 和 [settings.mjs](src/settings.mjs)。
+
+安装包中的 `skills/delegate-codex/SKILL.md` 是旧更新器校验的初始副本。保留其内容及固定入口、钩子、MCP 配置，发布前用上一版正式安装包验证热更新和回滚。
 
 **可选的真实 CLI 测试会消耗模型额度并留下调用记录。** 安装后在源码目录运行以下命令，将项目和主模型替换为本机已开启的可信项目及可用模型。脚本使用 `agy --no-server --print`，通过当前进程的 `--settings` 临时允许 `mcp(agydex_agydex/codex_exec)`，不修改持久权限。
 

@@ -71,6 +71,8 @@ Preserve preferences, project permissions and history. Do not enable projects, r
 
 In AgyDex, open **插件设置 → 检查更新** (Plugin settings → Check for updates). If an update is available, select **确认热更新** (Confirm update). In narrow windows, open 更多 (More) first. Running tasks continue on their current version. New tasks use the updated version.
 
+**Delegation instructions** · In the standard installation directory, `delegate-codex/SKILL.md` follows the active version once the queue is idle. Local edits are preserved. On first install or upgrade from an older version, sync starts when the new MCP service loads. If a conversation has cached the old instructions, open a new conversation. No reinstall is needed.
+
 If the updater reports an **incompatible launcher**, let active and queued tasks finish, then exit Antigravity and agy. Back up `plugins/agydex/` outside `plugins/` and follow the [first installation](#first-installation) instructions to extract the full package. Keep the separate configuration file `~/.gemini/config/agydex.json` and data directory `~/.gemini/config/agydex/`. AgyDex does not import data from other paths.
 
 <p align="center">
@@ -295,7 +297,9 @@ npm.cmd test
 
 Run `npm.cmd run package` to generate `AgyDex-Install.zip` and `AgyDex-Install.zip.sha256` in `release/v1.0.YYYYMMDDHH/`. Fresh installs and hot updates use the same pair. Publish both files under their original names with a higher version number than the previous release. Use `npm.cmd run build` to keep the current version. Tests use temporary projects and a simulated CLI.
 
-Before publishing, test the upgrade and rollback from the previous public ZIP. Changes to the fixed launcher, hooks, MCP configuration or `SKILL.md` can break hot updates. Maintain the delegation rules in [delegation.mjs](src/delegation.mjs) and the default tool description in [settings.mjs](src/settings.mjs).
+Edit the main conversation's delegation instructions in [src/delegate-codex/SKILL.md](src/delegate-codex/SKILL.md). The build bundles the text with the verified server. [Skill sync](src/skill.mjs) reads it from the active runtime without resending it with each task. Maintain the Codex-side rules in [delegation.mjs](src/delegation.mjs) and the default tool description in [settings.mjs](src/settings.mjs).
+
+Older updaters verify the initial copy at `skills/delegate-codex/SKILL.md` in the ZIP. Keep that copy, the launcher, hooks and MCP configuration stable. Test upgrades and rollback from the previous public ZIP before publishing.
 
 **The optional live test consumes model quota and creates usage records.** After installation, run this from the source directory using a trusted, enabled project and an available Antigravity model. It uses `agy --no-server --print` with a process-local `--settings` grant for `mcp(agydex_agydex/codex_exec)`. Persistent permissions stay unchanged.
 

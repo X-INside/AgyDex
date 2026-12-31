@@ -17,6 +17,7 @@ import { registerCards,ticket } from './cards.mjs';
 import { writesInput } from './resources.mjs';
 import { continuationInput } from './threads.mjs';
 import { readReceipts } from './receipts.mjs';
+import { followSkill } from './skill.mjs';
 import metadata from '../plugin.json' with {type: 'json'};
 
 const server = new McpServer({ name: metadata.name, version: metadata.version });
@@ -129,6 +130,7 @@ const execTool=server.registerTool('codex_exec',{
 // Negotiate before the first tools/list. Headless clients keep the original
 // one-call schema. A long-running inline tool is only rendered on completion.
 server.server.oninitialized=()=>{
+  if(typeof AGYDEX_INITIAL_SKILL==='string') followSkill(process.env.PLUGIN_ROOT,__dirname,AGYDEX_INITIAL_SKILL,connection.signal);
   inline=!!server.server.getClientCapabilities()?.extensions?.['io.modelcontextprotocol/ui'];
   cardTool.enabled=reader.enabled=answerTool.enabled=updateToolRegistration.enabled=inline;
   execTool.inputSchema=toolSchema(advertised);
@@ -138,6 +140,11 @@ server.server.oninitialized=()=>{
 async function main() {
   const [op, dir, ...flags] = process.argv.slice(2);
   if (op === 'hook') return runHook();
+  if(op==='sync-skill'&&typeof AGYDEX_INITIAL_SKILL==='string') {
+    followSkill(path.resolve(__dirname,'..'),null,AGYDEX_INITIAL_SKILL,connection.signal);
+    connection.abort();
+    return;
+  }
   if(op==='receipts') {
     if(flags.length>1||flags.length&&flags[0]!=='--follow') throw Error('Usage: receipts <agy-conversation-uuid> [--follow]');
     for await(const record of readReceipts(dir,{follow:flags.length>0})) console.log(JSON.stringify(record));

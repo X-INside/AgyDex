@@ -1,4 +1,4 @@
-# Run from the already installed plugin. A normal update never writes there.
+# Run from the installed plugin. The launcher stays in place across updates.
 [CmdletBinding(DefaultParameterSetName='Apply')]
 param(
     [Parameter(Mandatory,Position=0,ParameterSetName='Apply')][string]$Zip,
@@ -8,10 +8,15 @@ param(
 )
 $ErrorActionPreference='Stop'
 $entry=Join-Path (Split-Path -Parent $PSScriptRoot) 'dist/entry.cjs'
+function Sync-AgyDexSkill {
+    & node (Join-Path $PSScriptRoot '../dist/server.cjs') sync-skill
+    if($LASTEXITCODE){[Console]::Error.WriteLine('SKILL.md sync deferred until MCP startup.')}
+}
 if ($Status -or $Rollback) {
     $action=if($Status){'status'}else{'rollback'}
     & node $entry $action
     if($LASTEXITCODE){throw "AgyDex $action failed"}
+    if($Rollback){Sync-AgyDexSkill}
     return
 }
 $zipFile=(Get-Item -LiteralPath $Zip).FullName
@@ -47,6 +52,7 @@ try {
         }
         & node $entry update $dir
         if($LASTEXITCODE){throw 'AgyDex runtime update failed'}
+        Sync-AgyDexSkill
     } finally {
         $archive.Dispose()
         if(Test-Path -LiteralPath $dir){
