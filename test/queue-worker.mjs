@@ -3,10 +3,11 @@
 import fs from 'node:fs';
 import {randomUUID} from 'node:crypto';
 import {setTimeout as sleep} from 'node:timers/promises';
+import {brief} from '../src/delegation.mjs';
 
 let input='';
 for await(const s of process.stdin.setEncoding('utf8')) input+=s;
-const {name,gate,tail,codes=[],increment=false,progress=false}=JSON.parse(input);
+const {name,gate,tail,codes=[],increment=false,progress=false}=JSON.parse(input.startsWith(brief)?input.slice(brief.length):input);
 const out=event=>console.log(JSON.stringify(event));
 async function wait(gate) {
   if(!gate) return;

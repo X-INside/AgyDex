@@ -1,8 +1,11 @@
 import fs from 'node:fs';
 import {randomUUID} from 'node:crypto';
+import {brief} from '../src/delegation.mjs';
 let prompt='';
 process.stdin.setEncoding('utf8');
 for await (const chunk of process.stdin) prompt+=chunk;
+const briefed=prompt.startsWith(brief);
+if(briefed) prompt=prompt.slice(brief.length);
 const args=process.argv.slice(2);
 const json=args.includes('--json');
 const out=args.includes('-o')?args[args.indexOf('-o')+1]:null;
@@ -44,6 +47,15 @@ if(['early-reply','late-exit'].includes(prompt)) {
   console.log(JSON.stringify({type:'turn.completed',usage:{input_tokens:previous?62:31,output_tokens:previous?22:11}}));
   await released;
   if(prompt==='late-exit') process.exitCode=9;
+} else if(['blocked','blocked-exit','blocked-progress','blocked-quote'].includes(prompt)) {
+  const report='[AGYDEX_BLOCKED]\r\n输入文件缺失，已完成检查。请确认路径。 token=hidden-value';
+  const emit=(phase,text)=>console.log(JSON.stringify({type:'item.completed',item:{type:'agent_message',phase,text}}));
+  if(prompt==='blocked-progress') {
+    emit('commentary',report);
+    emit('final_answer','已解决');
+  } else emit('final_answer',prompt==='blocked-quote'?'示例\n'+report:report);
+  console.log(JSON.stringify({type:'turn.completed',usage:{input_tokens:110,output_tokens:30}}));
+  if(prompt==='blocked-exit') process.exitCode=2;
 } else if(['no-phase','commentary','no-turn','failed-turn','empty-final','broken-stream','custom-json','broken-final'].includes(prompt)) {
   const phase=prompt==='no-phase'?undefined:prompt==='commentary'?'commentary':'final_answer';
   if(prompt==='broken-stream') console.log('{broken');
@@ -60,7 +72,7 @@ if(['early-reply','late-exit'].includes(prompt)) {
   process.stderr.write('ERROR: failed token=123456789\n');
   process.exitCode=1;
 } else {
-  const answer=prompt==='empty'?'':JSON.stringify({prompt,args,cwd:process.cwd()});
+  const answer=prompt==='empty'?'':JSON.stringify({prompt,args,cwd:process.cwd(),briefed});
   if(json) {
     if(out) fs.writeFileSync(out,answer);
     process.stdout.write(JSON.stringify({type:'item.completed',item:{type:'agent_message',text:answer}})+'\n');

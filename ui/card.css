@@ -42,7 +42,9 @@ main:is([data-state=running],[data-state=starting]) .indicator{
 [data-state=completed] .indicator .agy-star{fill:var(--ok)}
 [data-state=completed] .indicator .agy-terminal{stroke:var(--ok)}
 main:is([data-state=failed],[data-state=timeout],[data-state=interrupted]) :is(.indicator,#state){color:var(--error)}
-[data-state=queued] #state{color:var(--warn)}
+:is([data-state=queued],[data-state=blocked]) #state{color:var(--warn)}
+[data-state=blocked] .indicator .agy-star{fill:var(--warn)}
+[data-state=blocked] .indicator .agy-terminal{stroke:var(--warn)}
 main:is([data-state=failed],[data-state=timeout],[data-state=interrupted],[data-state=cancelled],[data-state=expired]) .indicator{
   & svg:first-child{display:none}
   & .cross{display:block;width:15px;height:15px}

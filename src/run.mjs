@@ -3,7 +3,7 @@ import path from 'node:path';
 import {randomUUID} from 'node:crypto';
 import { spawn, spawnSync } from 'node:child_process';
 import { commandArgs, execEnv, system32 } from './cli.mjs';
-import { policyDir, reserveEffort, stateFile } from './effort.mjs';
+import { digest, policyDir, reserveEffort, stateFile } from './effort.mjs';
 import { meter } from './usage.mjs';
 import { setTimeout as pause } from 'node:timers/promises';
 import { offMessage } from './projects.mjs';
@@ -14,6 +14,7 @@ import { reserveSlot } from './scheduler.mjs';
 import { applyScope } from './resources.mjs';
 import { cliHealth } from './progress.mjs';
 import {threadRequest,openThread,threadArgs} from './threads.mjs';
+import {brief,isBlocked} from './delegation.mjs';
 
 const windows = process.platform === 'win32';
 const active = new Set();
@@ -138,6 +139,9 @@ function execute({cli,project,prompt,selection,args,routing,start,recover,contex
   // Ask Codex for a JSONL event stream so input and output tokens are reported separately.
   // A custom command that already sets --json or -o keeps the plain stdout behaviour.
   const structured=!args.some(a=>a==='--json'||a==='-o'||a==='--output-last-message'||a.startsWith('--output-last-message='));
+  const managed=structured&&routing.route!=='custom'&&!args.some(a=>/^--output-schema(?:=|$)/.test(a));
+  const briefId=managed&&prompt.trim()?digest(brief):undefined;
+  const prefix=briefId&&routing.prior?.brief!==briefId?brief:'';
   // A host may tear down the MCP process immediately after an early reply.
   // Do not leave a still-open last-message file behind in that case.
   if(structured) args.push('--json');
@@ -146,10 +150,10 @@ function execute({cli,project,prompt,selection,args,routing,start,recover,contex
     const child=spawn(cli.bin,threadArgs(args,routing),{cwd:project.root,env:execEnv(),stdio:['pipe','pipe','pipe'],
       shell:false,windowsHide:true,detached:!windows});
     live?.monitor?.(()=>cliHealth(child),idleMinutes);
-    const usage=meter(dir,project.root,'exec',selection,start,context?.session,json,context?.caller,context?.hookAt,live,routing);
+    const usage=meter(dir,project.root,'exec',selection,start,context?.session,json,context?.caller,context?.hookAt,live,{...routing,brief:briefId});
     const log=diagnostics(usage);
     let answer='',stopped='',failure='',lines='',message='',cause='',turnFailed=false;
-    let finalMessage=false,canReply=structured,replied=false,damaged=false,received=false;
+    let finalMessage=false,blocked=false,canReply=structured,replied=false,damaged=false,received=false;
     const stop=reason=>{
       if(stopped) return;
       stopped=reason;
@@ -167,6 +171,7 @@ function execute({cli,project,prompt,selection,args,routing,start,recover,contex
       if(e?.type==='turn.started') {
         message='';
         finalMessage=false;
+        blocked=false;
       }
       if(e?.type==='turn.failed'||e?.type==='error') {
         if(!turnFailed||e.type==='turn.failed'||!cause) cause=eventError(e,prompt)||cause;
@@ -175,11 +180,14 @@ function execute({cli,project,prompt,selection,args,routing,start,recover,contex
       }
       if(e?.type==='item.completed' && e.item?.type==='agent_message') {
         if(finalMessage) canReply=false;
+        blocked=false;
         message=typeof e.item.text==='string'&&(e.item.phase==null||e.item.phase==='final_answer')?e.item.text:'';
         finalMessage=e.item.phase==='final_answer'&&!!message.trim();
       }
       const completed=e?.type==='turn.completed';
-      const handoff=completed&&canReply&&finalMessage&&atBoundary&&!damaged&&!failure&&!stopped&&!signal?.aborted
+      // A blocker is terminal only after clean CLI exit. Cancellation and failure take precedence.
+      if(completed) blocked=managed&&isBlocked(message);
+      const handoff=completed&&!blocked&&canReply&&finalMessage&&atBoundary&&!damaged&&!failure&&!stopped&&!signal?.aborted
         &&child.exitCode===null&&child.signalCode===null;
       if(completed) {canReply=false;turnFailed=false;cause='';}
       usage.event(e,handoff);
@@ -219,19 +227,20 @@ function execute({cli,project,prompt,selection,args,routing,start,recover,contex
       const detail=missing?'Codex 本地线程已失效，未重新执行。':eventError({message:diagnostic},prompt);
       if(structured&&damaged&&!finalMessage&&!cause&&!failure&&code===0) failure='Incomplete Codex JSON stream.';
       const ok=!stopped && !failure && !turnFailed && code===0;
-      usage.finish(stopped?'cancelled':ok?'completed':'failed');
+      usage.finish(stopped?'cancelled':!ok?'failed':blocked?'blocked':'completed');
       dispose();
       // Late errors remain visible in the card and history. The original
       // MCP call has already returned and must never be answered twice.
       if(replied) return;
-      if(ok) resolve(result(answer));
+      if(ok&&blocked) resolve({...result(redact(answer)),blocked:true});
+      else if(ok) resolve(result(answer));
       else reject(Error(stopped||failure||cause||detail||(turnFailed?'Codex turn failed.':'codex exec exited with code '+code)));
     });
     // Keep the slot and write claims through close, including after an
     // early reply. Record the child before it receives the prompt.
     try {slot.started(child.pid);}
     catch {stop('Cannot record the active CLI.');return;}
-    child.stdin.end(prompt,'utf8');
+    child.stdin.end(prefix+prompt,'utf8');
     if(signal?.aborted) abort();
   });
 }

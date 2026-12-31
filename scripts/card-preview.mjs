@@ -86,6 +86,11 @@ try {
         row.timeline.stages.push(make('finishing',43));
         publish();
       };
+      window.block=()=>{
+        rows[1].status='blocked';
+        window.customAnswer='输入数据缺失，已停止。请确认文件路径。';
+        window.remount(1);
+      };
       window.finish=()=>{
         const done=rows[0];
         done.status='completed';done.end=Date.now();delete done.plan;
@@ -414,6 +419,13 @@ try {
     assert.ok(await feed.evaluate(e=>e.scrollTop===0&&e.firstElementChild===window.firstNote));
     assert.ok(await el(1,'#answer').filter({hasText:'已过期'}).isVisible());
     assert.deepEqual(await page.evaluate(()=>window.reads),[2,4]);
+    await page.evaluate(()=>window.block());
+    await el(1,'#state').filter({hasText:'任务受阻'}).waitFor();
+    await el(1,'#answer').filter({hasText:'请确认文件路径'}).waitFor();
+    const blocked=await logo(1);
+    assert.notEqual(blocked.fill,done.fill);
+    assert.equal(blocked.stroke,blocked.fill);
+    assert.deepEqual(blocked.animations,still);
     await page.close();
   }
   assert.deepEqual(errors,[]);

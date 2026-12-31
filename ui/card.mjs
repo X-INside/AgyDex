@@ -8,7 +8,7 @@ const app=new App({name:'AgyDex Card',version},{});
 const $=id=>document.getElementById(id);
 const set=(id,text)=>{if($(id).textContent!==text) $(id).textContent=text;};
 const labels={prepared:'等待启动',queued:'排队中',starting:'启动中',running:'执行中',completed:'已完成',
-  failed:'执行失败',cancelled:'已取消',interrupted:'已中断',expired:'未启动',timeout:'已超时'};
+  blocked:'任务受阻',failed:'执行失败',cancelled:'已取消',interrupted:'已中断',expired:'未启动',timeout:'已超时'};
 const activities={command_execution:'运行命令',file_change:'修改文件',mcp_tool_call:'调用工具',
   web_search:'搜索网页',starting:'启动中',finishing:'收尾中'};
 const active=s=>['prepared','starting','queued','running'].includes(s);
@@ -125,6 +125,7 @@ function detail(){
     starting:'正在检查项目和运行设置。',expired:'任务未启动或记录已不可用。',
     failed:'任务未能启动，错误详情见会话中的工具回复。',
     completed:'任务已完成。',
+    blocked:'任务已停止，原因和待决策事项见「结果」。',
     cancelled:'任务已取消。',interrupted:'任务已中断。',
   })[state.status]??'该次调用没有可显示的阶段记录。';
   if(tab==='progress') {

@@ -30,6 +30,27 @@ test('exact CLI flags and literal long stdin and stdout',async()=>{
   assert.ok(!result.answer.includes('internal-log'));
 });
 
+test('only a clean terminal blocker stops the delegation, and the same lane can resume on demand',async()=>{
+  const state=path.join(root,'blocked');
+  const run=(prompt,extra)=>execute({...params,prompt,...extra},state);
+  const report=await run('blocked');
+  const record=id=>JSON.parse(fs.readFileSync(path.join(state,'usage',id+'.json'),'utf8'));
+  const row=record(report.callId);
+  assert.equal(report.cliExited,true);
+  assert.equal(report.blocked,true);
+  assert.match(report.answer,/^\[AGYDEX_BLOCKED\]\r?\n输入文件缺失/);
+  assert.doesNotMatch(report.answer,/hidden-value/);
+  assert.equal(row.status,'blocked');
+  assert.equal(row.replyAt,undefined);
+  assert.doesNotMatch(JSON.stringify(row),/AGYDEX_BLOCKED|输入文件|hidden-value/);
+  assert.equal(fs.readdirSync(path.join(state,'usage')).length,1);
+  const next=await run('go ahead',{continuation:report.callId});
+  assert.equal(record(next.callId).thread,row.thread);
+  assert.equal(JSON.parse(next.answer).briefed,false);
+  for(const prompt of ['blocked-progress','blocked-quote']) assert.ok(!(await run(prompt)).blocked);
+  await assert.rejects(run('blocked-exit'),/code 2/);
+});
+
 test('fixed model, valid effort required and no fallback to a weaker value', async () => {
   for(const effort of [undefined,'','high','low','medium','ultra','persistent','xhigh --model other']) {
     await assert.rejects(runTask({...params,effort}), /xhigh/);

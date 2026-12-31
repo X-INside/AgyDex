@@ -25,7 +25,7 @@ function duration(t) {
   if(s<3600) return Math.floor(s/60)+' 分 '+s%60+' 秒';
   return Math.floor(s/3600)+' 时 '+Math.floor(s/60)%60+' 分';
 }
-const statuses={completed:'已完成',running:'执行中',failed:'失败',cancelled:'已取消',timeout:'超时',interrupted:'中断'};
+const statuses={completed:'已完成',running:'执行中',blocked:'任务受阻',failed:'失败',cancelled:'已取消',timeout:'超时',interrupted:'中断'};
 const reasons={max_locked:'已锁定 max',possible_continuation:'可能是先前任务的延续',unverified_context:'缺少可验证的会话信息',independence_unconfirmed:'无法确认是独立任务',confirmed_independent:'已确认独立任务',verified_session:'按主会话识别',fixed_effort:'用户固定档位',per_call:'本次独立选择'};
 const activities={starting:'正在启动',working:'执行中',command_execution:'运行命令',file_change:'修改文件',mcp_tool_call:'调用工具',web_search:'搜索网页',finishing:'正在收尾'};
 const token=r=>r.tokens?r.tokens.input+r.tokens.output:r.total??null;
@@ -465,7 +465,7 @@ function drawLog(selected,overview) {
   $('grouped').setAttribute('aria-pressed',String(grouped));
   const filter=overview?'':$('status').value;
   const calls=selected.filter(({status})=>!filter||
-    (filter==='other'?!['completed','running'].includes(status):status===filter));
+    (filter==='other'?!['completed','running','blocked'].includes(status):status===filter));
   const items=recent?calls:groupSessions(calls);
   put('recordTitle','调用记录 · '+calls.length+' 次');
   const size=overview?5:15;

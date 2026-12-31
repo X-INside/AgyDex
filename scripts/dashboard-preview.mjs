@@ -34,10 +34,11 @@ function host(html) {
     row(4,'支付超时排查','Checkout',0,14560,825,'warning',24),
     row(5,'支付超时排查','Checkout',0,18698,1102,'command_failed',24),
     row(6,'核对模型调用结果与执行时间','AgyDex',1,22553055,129500,'failed'),
-    row(7,long,long,2,1403009,13342),
+    row(7,long,long,2,1403009,13342,'blocked'),
     row(8,'旧记录','AgyDex',3,null,null)
   ];
   rows[7].total=90000;
+  rows[6].replyAt=null;
   const settings={description:'从当前项目调用 Codex CLI。\n核对工作区、模型和推理强度。',command:'codex exec --model {model} --effort {effort}',
     model:'gpt-6.3-astra',effortMode:'auto',identityMode:'session',threadMode:'pool',maxConcurrent:3,followTheme:true,theme:'light',
     longMinutes:15,idleMinutes:3,revision:'0'};
@@ -193,6 +194,11 @@ try {
       }
       if(tab==='records'){
         await choose('#project','');
+        await choose('#status','blocked');
+        assert.equal(await loc('[data-call]').count(),1);
+        assert.equal(await loc('[data-call] .state').first().textContent(),'任务受阻');
+        await choose('#status','other');
+        assert.equal(await loc('[data-call]').count(),1);
         await choose('#status','');
         const session=loc('.session').filter({hasText:'验证任务热更新'});
         const summary=session.locator(':scope>summary');

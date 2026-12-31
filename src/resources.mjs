@@ -5,9 +5,7 @@ import {digest} from './effort.mjs';
 import {key} from './policy.mjs';
 
 export const writesInput=z.array(z.string().min(1).max(1024)).max(32).optional().describe(
-  'All files or directories this task may write, relative to the project. Include generated outputs. '+
-  'Disjoint writes can run in parallel. Use [] for read-only tasks and explicitly request no edits in the prompt. '+
-  'This declaration only schedules tasks. CLI permissions stay unchanged. Omit for exclusive project writes if uncertain.');
+  'Project-relative outputs including generated files. Disjoint sets run in parallel. Use [] for read-only or omit for exclusive access. Scheduling only, state the scope in the prompt.');
 
 const badPath='写入范围必须是项目内的相对文件或目录，不能包含通配符、上级路径或指向项目外的链接。';
 function parts(name) {

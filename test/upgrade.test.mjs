@@ -34,6 +34,8 @@ test('upgrade preflight fails closed on probe errors, invalid records and missin
     assert.equal(check.ready,false);
     assert.equal(check.unknown,1);
   }
-  fs.writeFileSync(file,'{"status":"completed"}');
-  assert.equal(preflight(dir,()=>false,fail).ready,true);
+  for(const status of ['completed','blocked']) {
+    fs.writeFileSync(file,JSON.stringify({status}));
+    assert.equal(preflight(dir,()=>false,fail).ready,true);
+  }
 });

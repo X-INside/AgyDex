@@ -24,7 +24,7 @@ const record=z.object({
   plan:z.object({done:count,total:count.positive()}).refine(p=>p.done<=p.total).optional(),
   reason:z.enum(['unverified_context','max_locked','possible_continuation','independence_unconfirmed','confirmed_independent',
     'verified_session','fixed_effort','per_call']),
-  status:z.enum(['running','completed','command_failed','warning','failed','cancelled','timeout','interrupted']),
+  status:z.enum(['running','completed','blocked','command_failed','warning','failed','cancelled','timeout','interrupted']),
   thread:z.string().regex(uuid).nullable(), tokens:z.object({input:count,output:count,cached:count.nullable(),reasoning:count.nullable()}).nullable(),
   commands:count.nullable(),total:count.optional(),pid:count.optional(),
 });
@@ -112,7 +112,7 @@ export function meter(dir,root,mode,selection,start,session,json=true,caller,hoo
         // Checkpoint before the early reply. An immediate host exit must
         // not lose the baseline. The ticket still prevents concurrent use.
         if(data.thread&&routing?.commit) {
-          try {routing.commit(data.thread,totals);}
+          try {routing.commit(data.thread,totals,routing.brief);}
           catch {console.error('AgyDex could not save the Codex thread mapping.');}
         }
         changed=true;

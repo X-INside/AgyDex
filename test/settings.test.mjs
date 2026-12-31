@@ -18,7 +18,9 @@ test('new and pre-policy settings use conversation mode while explicit choices s
   const root=fs.mkdtempSync(path.join(dir,'default-'));
   assert.equal(readSettings(root).identityMode,'session');
   assert.equal(readSettings(root).maxConcurrent,3);
-  const original=defaultDescription({...defaults,threadMode:'ephemeral'}).split('\n\nFor parallel tasks')[0];
+  const original='Use local Codex CLI in an isolated context. Proactively delegate substantial implementation, large feature or data pipelines, remote multi-GPU training, full evaluations, and noisy debugging or log verification.\n\n'+
+    'Keep algorithm design, task contracts, independent review and key decisions in the main conversation. Delegate complete tasks and choose what Codex should do and return to keep the main context small.\n\n'+
+    'Model: '+defaults.model+'. Choose xhigh or max by difficulty. Never downgrade within a conversation.';
   fs.writeFileSync(settingsFile(root),JSON.stringify({description:original,command:defaults.command}));
   assert.equal(readSettings(root).description,defaults.description);
   assert.equal(readSettings(root).maxConcurrent,3);
@@ -78,6 +80,7 @@ test('custom commands preserve explicit output flags and stdout',async()=>{
       assert.equal(events.at(-1).type,'turn.completed');
       payload=events.find(e=>e.type==='item.completed').item.text;
     }
+    assert.equal(JSON.parse(payload).briefed,false);
     assert.deepEqual(JSON.parse(payload).args,['exec','--model','gpt-6.3-astra','--effort','max',...flags,'--ephemeral']);
   }
 });
@@ -96,7 +99,7 @@ test('catalog filters hidden, unsafe and unsupported choices without exposing mo
   validateChoice({...chosen,effortMode:'high'},defaults,list);
 });
 
-test('legacy settings migrate and fixed choices reach the CLI without editing stdin or custom descriptions',async t=>{
+test('legacy settings migrate and fixed choices reach the CLI without editing task text or custom descriptions',async t=>{
   const root=fs.mkdtempSync(path.join(dir,'fixed-'));
   const before=process.env.CODEX_HOME;
   process.env.CODEX_HOME=root;

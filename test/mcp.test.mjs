@@ -75,7 +75,9 @@ test('built plugin negotiates stdio, advertises tools and rejects extra flags, w
     assert.ok(!(await read('history','')).rows[0].alias);
     assert.deepEqual(tools.filter(t=>t._meta?.ui?.visibility?.[0]!=='app').map(t=>t.name),['codex_exec']);
     const tool=tools.find(t=>t.name==='codex_exec');
-    assert.match(tool.description,/remote multi-GPU training/);
+    assert.match(tool.description,/Codex manages resources/);
+    assert.match(tool.description,/blockers/);
+    assert.ok(tool.description.length<500);
     const fetchSettings=async()=>(await client.callTool({name:'agydex_stats',arguments:{view:'settings'}})).structuredContent;
     const save=async args=>(await client.callTool({name:'agydex_settings',arguments:args})).structuredContent;
     const {settings,defaults,models}=await fetchSettings();

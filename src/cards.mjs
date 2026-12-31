@@ -16,7 +16,7 @@ const annotations={readOnlyHint:true,destructiveHint:false,openWorldHint:false};
 const viewKey=z.string().regex(/^[a-f0-9]{32}$/);
 export const ticket=z.string().regex(/^[a-f0-9]{16}$/);
 const lifetime=5*60_000;
-const terminal=new Set(['completed','command_failed','warning','failed','cancelled','interrupted','timeout','expired']);
+const terminal=new Set(['completed','blocked','command_failed','warning','failed','cancelled','interrupted','timeout','expired']);
 const resultLifetime=10*60_000;
 const budget=8*1024*1024;
 
@@ -153,10 +153,10 @@ export function registerCards(server,current,hostFields,connection) {
     return {contents:[{uri,...resource,text:fs.readFileSync(path.join(folder,'card.html'),'utf8')}]};
   });
   const input={title:z.string().min(1).max(96).describe('Short task title in the user’s language.'),
-    prompt:z.string().min(1).describe('Exact full instruction to pass to Codex CLI, unchanged. For long tasks, ask for brief user-facing progress updates at milestones without sensitive details.')};
+    prompt:z.string().min(1).describe('Current goal, scope and acceptance criteria. For long tasks request brief public progress updates.')};
   const cardTool=registerAppTool(server,'codex_card',{
     title:'AgyDex · Codex 任务',
-    description:'Prepare one inline card for a Codex delegation. Immediately pass its returned card to codex_exec once. This step does not launch Codex.',
+    description:'Prepare a task, then immediately launch it once via codex_exec with the returned card.',
     annotations:{...annotations,idempotentHint:false},inputSchema:z.object(input).passthrough(),
     _meta:{ui:{resourceUri:uri,visibility:['model']}},
   },async raw=>{

@@ -141,7 +141,7 @@ test('built desktop MCP creates two distinct views, streams progress and returns
       const r=await call('codex_card',signed('card',{title:'对比回执',prompt}));
       assert.ok(!r.isError,r.content[0]?.text);
       assert.ok(!JSON.stringify(r).includes(prompt));
-      return r.structuredContent;
+      return {...r.structuredContent,resultKey:r._meta.resultKey};
     };
     const progress=async({view},since)=>(await call('codex_card_progress',{view,since})).structuredContent;
     const launch=({card},signal)=>call('codex_exec',signed('exec',{card,effort:'max',writes:[]}),{signal});
@@ -204,4 +204,19 @@ test('built desktop MCP creates two distinct views, streams progress and returns
       assert.equal(persisted.replyAt,done.replyAt);
       assert.equal(persisted.status,done.status);
     }
+
+    const job=await prepare('blocked');
+    const report=await launch(job);
+    assert.ok(!report.isError);
+    assert.equal(report.structuredContent.status,'blocked');
+    assert.equal(report.structuredContent.cliExited,true);
+    assert.match(report.content[0].text,/输入文件缺失/);
+    assert.doesNotMatch(report.content[0].text,/hidden-value/);
+    const reply=await call('codex_card_result',{view:job.view,key:job.resultKey});
+    assert.equal(reply.structuredContent.answer,report.content[0].text);
+    assert.equal((await progress(job)).status,'blocked');
+    const archived=await reopened.callTool({name:'codex_card_progress',arguments:{view:job.view}});
+    assert.equal(archived.structuredContent.status,'blocked');
+    assert.doesNotMatch(JSON.stringify(archived),/输入文件缺失|hidden-value/);
+    assert.equal(archived.structuredContent.tokens.output,8);
   });

@@ -59,6 +59,39 @@ test('only verified conversation + project can reuse a thread, fresh replaces it
   }
 });
 
+test('UTF-8 task text stays literal and each reused thread gets the current brief once',async t=>{
+  const {run,dir}=setup(t);
+  const prompt=' \t数值 ∑αᵢ ≤ 1 🧪\r\n'+String.raw`$\frac{\partial L}{\partial \theta}$ & "中文" | $env:PATH`.repeat(2800)+'\n\n';
+  const first=await run({prompt});
+  assert.equal(first.prompt,prompt);
+  assert.equal(first.briefed,true);
+  const next=await run({prompt});
+  assert.equal(next.thread,first.thread);
+  assert.equal(next.prompt,prompt);
+  assert.equal(next.briefed,false);
+  const file=path.join(dir,'threads',first.pool+'-0.json');
+  const saved=JSON.parse(fs.readFileSync(file,'utf8'));
+  assert.equal(saved.brief.length,64);
+  delete saved.brief;
+  fs.writeFileSync(file,JSON.stringify(saved));
+  const upgraded=await run();
+  assert.equal(upgraded.thread,first.thread);
+  assert.equal(upgraded.briefed,true);
+  assert.equal((await run()).briefed,false);
+  for(const continuation of ['ephemeral','fresh']) assert.equal((await run({continuation})).briefed,true);
+});
+
+test('custom output schemas preserve raw stdin and do not mark the thread as briefed',async t=>{
+  const {run,dir}=setup(t);
+  saveSettings({...readSettings(dir),command:defaults.command+' --output-schema result.json'},dir);
+  const custom=await run();
+  assert.equal(custom.briefed,false);
+  saveSettings({...readSettings(dir),command:defaults.command},dir);
+  const normal=await run();
+  assert.equal(normal.thread,custom.thread);
+  assert.equal(normal.briefed,true);
+});
+
 test('changing write declarations never changes the sandbox or forks the thread',async t=>{
   const {run}=setup(t);
   const first=await run({writes:[]});

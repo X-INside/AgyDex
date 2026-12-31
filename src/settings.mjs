@@ -5,26 +5,35 @@ import {digest,policyDir} from './effort.mjs';
 import {preferences,validateChoice} from './options.mjs';
 import {tryLock} from './lock.mjs';
 
-function originalDescription({model,effortMode,identityMode}) {
-  const choice=effortMode==='auto'?'Choose xhigh or max by difficulty.'+
+function effortDescription({effortMode,identityMode}) {
+  return effortMode==='auto'?'Choose xhigh or max by difficulty.'+
     (identityMode==='call'?'':' Never downgrade within a '+(identityMode==='session'?'conversation.':'task series.')):
     'Effort is fixed at '+effortMode+'.';
+}
+function originalDescription(options) {
   return [
     'Use local Codex CLI in an isolated context. Proactively delegate substantial implementation, large feature or data pipelines, remote multi-GPU training, full evaluations, and noisy debugging or log verification.',
     'Keep algorithm design, task contracts, independent review and key decisions in the main conversation. Delegate complete tasks and choose what Codex should do and return to keep the main context small.',
-    'Model: '+model+'. '+choice
+    'Model: '+options.model+'. '+effortDescription(options)
   ].join('\n\n');
 }
 function oldDescription(options) {
   return originalDescription(options)+'\n\nFor parallel tasks, declare all project-relative outputs in writes and keep each prompt within those paths. '+
     'Use [] for read-only tasks or omit writes to reserve the project. Report every returned task separately, even if several notifications arrive together. Check command failures before claiming success.';
 }
-export function defaultDescription(options) {
+function previousDescription(options) {
   const text=oldDescription(options);
   if(options.threadMode==='ephemeral') return text;
   return text.replace('in an isolated context.',
     'with a persistent thread per verified conversation and project. Parallel calls may use separate threads. '+
     'For a specific follow-up, pass its AgyDex callId as continuation. Use continuation="ephemeral" for isolated reviews.');
+}
+export function defaultDescription(options) {
+  const mode=options.threadMode==='ephemeral'?'isolated context':'persistent thread per conversation and project, extra threads for parallel work';
+  return 'Delegate implementation, data, training, evaluation or debugging to Codex ('+mode+'). '+
+    'Send the current goal, scope and acceptance criteria. Codex manages resources. '+
+    'Review code and raw evidence per task. Decide how to proceed on blockers. Never auto-retry, retune or rerun experiments without authorization. '+
+    options.model+'. '+effortDescription(options);
 }
 const oldCommand='codex exec --model {model} --effort {effort} --no-read-memories --disable apps --disable plugins --ephemeral --skip-git-repo-check';
 const base=preferences.parse({});
@@ -80,8 +89,10 @@ function validate(input) {
   const options=preferences.parse(input);
   const normalized=description.replaceAll('\r\n','\n');
   const strict={...options,identityMode:'strict'};
-  const legacy=[originalDescription(options),oldDescription(options)].includes(normalized)||
-    input.identityMode===undefined&&[defaultDescription(strict),oldDescription(strict),originalDescription(strict)].includes(normalized);
+  const templates=[originalDescription,oldDescription,previousDescription,defaultDescription];
+  const legacy=templates.some(make=>make(options)===normalized||
+    input.identityMode===undefined&&make(strict)===normalized||
+    input.threadMode===undefined&&make({...options,threadMode:'ephemeral'})===normalized);
   // Upgrade only the exact shipped template. A user-added --ephemeral stays authoritative.
   const template=input.threadMode===undefined&&command.trim()===oldCommand?defaults.command:command.trim();
   return {...options,description:legacy?defaultDescription(options):normalized,command:template};

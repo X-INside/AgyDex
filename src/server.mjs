@@ -33,7 +33,7 @@ const execInput=z.object({prompt:z.string(),...execFields}).strict();
 const cardInput=z.object({card:ticket,...execFields}).strict();
 let inline=false,updateToolRegistration;
 function execDescription(settings) {
-  return inline?'First prepare one codex_card with the prompt. Call codex_exec with its card immediately. The final answer returns automatically in the background.\n\n'+settings.description:settings.description;
+  return inline?'Use the codex_card ticket once, immediately. Results arrive asynchronously.\n'+settings.description:settings.description;
 }
 function toolSchema({model,effortMode}) {
   const effort=effortMode==='auto'?level:z.enum([...new Set([effortMode,...LEVELS])]).optional()
@@ -122,8 +122,8 @@ const execTool=server.registerTool('codex_exec',{
   }
   // A resolved call carries Codex's reply. Command diagnostics belong to the
   // detail views, and never turn a successful handoff into an MCP error.
-  const {answer,cliExited}=result;
-  return {content:[{type:'text',text:answer}],structuredContent:{callId,cliExited,status:cliExited?'completed':'returned'}};
+  const {answer,cliExited,blocked}=result;
+  return {content:[{type:'text',text:answer}],structuredContent:{callId,cliExited,status:blocked?'blocked':cliExited?'completed':'returned'}};
 });
 
 // Negotiate before the first tools/list. Headless clients keep the original

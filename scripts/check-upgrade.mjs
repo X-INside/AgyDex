@@ -7,7 +7,7 @@ import {execFileSync} from 'node:child_process';
 import {policyDir} from '../src/effort.mjs';
 import {scheduledIds} from '../src/scheduler.mjs';
 
-const terminal=new Set(['completed','command_failed','warning','cancelled','failed','interrupted','timeout']);
+const terminal=new Set(['completed','blocked','command_failed','warning','cancelled','failed','interrupted','timeout']);
 function desktopOpen() {
   if(process.platform!=='win32') return false;
   const tasklist=path.join(process.env.SystemRoot,'System32','tasklist.exe');

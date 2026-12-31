@@ -136,7 +136,7 @@ Clients without MCP Apps, including the agy CLI, continue to call `codex_exec` i
 }
 ```
 
-The plugin passes `prompt` through standard input without adding instructions or forwarding the full Antigravity chat. Each call returns the final Codex reply. Command counts and exit codes appear in the details. Actual delegations use your Codex account and can consume quota.
+The plugin sends `prompt` over UTF-8 stdin without forwarding the full Antigravity chat. By default, a [short delegation rule](src/delegation.mjs) precedes the original text once per Codex thread. Resumed threads receive it only if missing or changed. Each ephemeral call starts fresh. Delegations use your Codex account and can consume quota.
 
 ## Parallel tasks and individual results
 
@@ -187,7 +187,9 @@ node dist/server.cjs receipts $conversationId --follow
 
 Each line is one JSON object with `task`, `step`, `at` and `result`. Follow mode replays existing receipts and emits each task ID once until Ctrl+C. Only this explicit command reads the requested session's local notification log. The parser supports the format observed in agy 1.6.5. Missing or truncated logs and host format changes can affect results. Output may contain sensitive replies.
 
-**Task status** · A successful Codex exit shows as completed. An early reply shows as delivered with `cliExited` set to `false` and status `returned` until the process exits. Expand a card or history entry to see command counts and recorded exit codes. Nonzero or missing command exit codes do not change the task status. This also applies to historical records.
+**Blocked tasks** · Codex manages resources. If it cannot safely continue, it ends the turn and reports the cause, progress, decisions needed and any relevant availability. A final reply beginning with `[AGYDEX_BLOCKED]` on its own line followed by a report returns status `blocked` after the turn completes and the CLI exits successfully. The main conversation can resume via the original `callId`. AgyDex does not automatically retry or kill unresponsive commands. Custom output options `--json`, `-o`, `--output-last-message` and `--output-schema` preserve raw input and skip this protocol.
+
+**Task status** · Other successful Codex exits show as completed. An early reply shows as delivered with `cliExited` set to `false` and status `returned` until the process exits. Expand a card or history entry to see command counts and recorded exit codes. Nonzero or missing command exit codes do not change the task status. This also applies to historical records.
 
 ## What runs
 

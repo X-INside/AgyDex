@@ -9,12 +9,11 @@ import {uuid} from './quota.mjs';
 
 const id=z.string().regex(uuid);
 export const continuationInput=z.string().refine(v=>v==='fresh'||v==='ephemeral'||uuid.test(v),'Expected an AgyDex callId, fresh or ephemeral.').optional().describe(
-  'Omit to reuse the main Codex thread or an available parallel thread. To follow a particular task, '+
-  'pass its AgyDex callId in this conversation and project. Use fresh to start over or ephemeral for a one-off isolated task.');
+  'Omit for reuse. Pass a prior callId here to follow that task, fresh to reset, or ephemeral for one isolated call.');
 const lane=z.number().int().nonnegative().max(15);
 const count=z.number().int().safe().nonnegative();
 const saved=z.object({
-  thread:id,origin:id,readOnly:z.boolean(),
+  thread:id,origin:id,readOnly:z.boolean(),brief:z.string().optional(),
   totals:z.object({input:count,output:count,cached:count.nullable(),reasoning:count.nullable()}).nullable(),
 });
 const unavailable='找不到本会话和项目中可续接的任务。请使用有效的 AgyDex callId。';
@@ -72,11 +71,11 @@ export function openThread(request,index,callId,settings,args,dir) {
   const state={route,pool,lane:index,origin:prior?.origin??callId};
   return {
     ...state,prior,pinned:!!origin,
-    commit(thread,totals) {
+    commit(thread,totals,brief=prior?.brief) {
       if(!uuid.test(thread)||(route==='resume'&&prior.thread!==thread)) return;
       const temp=file+'.'+randomUUID()+'.tmp';
       try {
-        fs.writeFileSync(temp,JSON.stringify({origin:state.origin,thread,readOnly,totals}),{flag:'wx',mode:0o600,flush:true});
+        fs.writeFileSync(temp,JSON.stringify({origin:state.origin,thread,readOnly,totals,brief}),{flag:'wx',mode:0o600,flush:true});
         fs.renameSync(temp,file);
       } finally {try {fs.unlinkSync(temp);} catch {}}
     }
