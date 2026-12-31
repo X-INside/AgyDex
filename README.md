@@ -9,7 +9,7 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/X-INside/AgyDex/releases/latest/download/AgyDex-Install.zip">下载 AgyDex-Install.zip</a> · <a href="#不中断任务的热更新">已有用户热更新</a> · <a href="README.en.md">English</a> · 简体中文 · <a href="LICENSE">MIT</a>
+  <a href="https://github.com/X-INside/AgyDex/releases/latest/download/AgyDex-Install.zip">下载 AgyDex-Install.zip</a> · <a href="#不中断任务的热更新">热更新</a> · <a href="README.en.md">English</a> · 简体中文 · <a href="LICENSE">MIT</a>
 </p>
 
 **Antigravity 里的 Gemini** 擅长把模糊的想法聊清楚，讲明白不同方案的取舍，再把需求拆成可验收的任务。**Codex CLI 里的 GPT** 擅长持续推进复杂的实现工作，能跨文件改代码、跑测试、根据报错反复修正。**AgyDex** 帮你结合并放大两者的优势。
@@ -59,25 +59,17 @@ Expand-Archive -LiteralPath .\AgyDex-Install.zip -DestinationPath "$HOME\.gemini
 <summary>复制给 Agent 的安装指令</summary>
 
 ```text
-请为当前 Windows 用户安装或更新 AgyDex。先检查 Node.js 22+、Codex CLI 和登录状态，以及 ~/.gemini/config/plugins/ 下已有的插件。
-如果只有 codex-bridge 且带 scripts/hot-update.ps1，请下载官方最新 Release 的 AgyDex.zip 和 AgyDex.zip.sha256，用已安装脚本的 -Zip 参数热更新，等待自动迁移。
-如果已有 agydex，使用 AgyDex-Install.zip 和 AgyDex-Install.zip.sha256 热更新。不要降级。
-首次安装时也使用 AgyDex-Install.zip，核对 SHA-256 后解压到 ~/.gemini/config/plugins/。
-仓库为 https://github.com/X-INside/AgyDex 。遇到目录冲突、缺少更新脚本或校验失败请停止并说明。
-保留项目授权、设置和历史。不要自动开启项目、重启宿主或发起模型请求。最后确认目录、插件 ID 和 MCP 服务名均为 agydex。
+请为当前 Windows 用户安装或更新 AgyDex。检查 Node.js 22+、Codex CLI 和登录状态。
+从 https://github.com/X-INside/AgyDex/releases/latest 下载 AgyDex-Install.zip 和同名 .sha256 文件，核对 SHA-256。
+首次安装时解压到 ~/.gemini/config/plugins/。如果已安装 agydex，仅在有新版本时使用已安装的 scripts/hot-update.ps1 -Zip 更新。
+保留项目授权、设置和历史。不要自动开启项目、重启宿主或发起模型请求。遇到目录冲突或校验失败请停止并说明。
 ```
 
 </details>
 
 ### 不中断任务的热更新
 
-**已经安装 AgyDex 的用户请直接更新，勿在旧目录旁解压第二份插件。** 插件会自动选择对应的发布包。
-
-| 当前安装 | 操作 |
-| --- | --- |
-| v1.0.2026123111，有「检查更新」 | 打开 **插件设置 → 检查更新 → 确认热更新**，即可自动迁移。窄窗口先点「更多」。 |
-| v1.0.2026123017，有热更新脚本 | 使用下方 PowerShell 命令完成一次迁移，以后在面板里更新。 |
-| 已迁移到 `agydex` | 继续从面板更新。手动更新时使用 `AgyDex-Install.zip` 和同名校验文件。 |
+打开 **AgyDex → 插件设置 → 检查更新**，发现新版本后点击 **确认热更新**。窄窗口先点「更多」。正在运行的任务会继续执行，新任务使用更新后的版本。
 
 <p align="center">
   <picture>
@@ -86,45 +78,7 @@ Expand-Archive -LiteralPath .\AgyDex-Install.zip -DestinationPath "$HOME\.gemini
   </picture>
 </p>
 
-**迁移过程**　旧版更新器会下载 [AgyDex.zip](https://github.com/X-INside/AgyDex/releases/latest/download/AgyDex.zip) 和 [校验文件](https://github.com/X-INside/AgyDex/releases/latest/download/AgyDex.zip.sha256)。它们专供旧版使用，内含完整新版。插件校验文件并试启动新版，等执行中和排队的委派全部完成后，将原目录移到 `~/.gemini/config/plugin-backups/`，安装 `agydex` 并保留原启用状态。目标目录或配置已存在时停止迁移，避免覆盖。
-
-原有 CLI 配置 `~/.gemini/config/codex-bridge.json` 和数据目录 `~/.gemini/config/codex-bridge-state/` 继续使用。调用设置、项目授权、历史、别名和 Codex 线程映射无需导入。手写的外部工具规则若引用旧名称，请核对 `agydex_agydex/codex_exec`，插件不会擅自放宽外部授权。
-
-<details>
-<summary>旧版只有脚本时，点此展开一次性升级命令</summary>
-
-在 Windows PowerShell 运行。脚本下载 v1.0.2026123112 的两个旧版兼容附件，并由已安装的脚本校验。缺少热更新脚本的更早版本需要等任务结束后退出宿主，将旧插件目录备份到 `plugins` 之外，再按首次安装步骤操作。
-
-```powershell
-& {
-    $ErrorActionPreference = 'Stop'
-    $update = "$HOME\.gemini\config\plugins\codex-bridge\scripts\hot-update.ps1"
-    $version = '1.0.2026123112'
-    $current = (& $update -Status | ConvertFrom-Json).active.version
-    if (!$current) { throw 'Cannot read the active AgyDex version.' }
-    if ([version]$current -ge [version]$version) { Write-Output "Already on v$current"; return }
-    $url = "https://github.com/X-INside/AgyDex/releases/download/v$version"
-    $dir = New-Item -ItemType Directory -Path (Join-Path $env:TEMP ([guid]::NewGuid().ToString()))
-    foreach ($file in 'AgyDex.zip','AgyDex.zip.sha256') {
-        Invoke-WebRequest -UseBasicParsing -Uri "$url/$file" -OutFile (Join-Path $dir.FullName $file)
-    }
-    & $update -Zip (Join-Path $dir.FullName 'AgyDex.zip')
-    Write-Output 'Migration queued. AgyDex will switch folders when idle.'
-}
-```
-</details>
-
-**确认迁移**　保存面板中尚未提交的编辑，重新打开 AgyDex。如果 Windows 正占用旧目录，插件会逐项移走旧文件并备份，留下的空目录会在解除占用后或下次启动时尝试清理。如果宿主仍缓存旧名称或持续占用文件，请在空闲时退出并重新启动 Antigravity 和 agy。迁移进度可查看 `~/.gemini/config/codex-bridge-state/agydex-migration.json`。如需手动操作，在任务结束后按需取消下列对应行的注释。`-Rollback` 用于同一入口下的常规版本回滚，`-RestoreLegacy` 用于恢复本次迁移前的旧插件和启用状态。
-
-```powershell
-$update = "$HOME\.gemini\config\plugins\agydex\scripts\hot-update.ps1"
-& $update -Status
-# & $update -Zip .\AgyDex-Install.zip
-# & $update -Rollback
-# & $update -RestoreLegacy
-```
-
-常规更新由用户主动触发。插件只访问官方 [GitHub Releases](https://github.com/X-INside/AgyDex/releases/latest) 检查更新和下载附件，不发送项目、会话或用量数据。确认有效期为 10 分钟。插件核对 SHA-256、入口兼容性、工具和界面资源后切换。请只使用可信来源的发布包。
+AgyDex 仅在你检查更新时访问 [GitHub Releases](https://github.com/X-INside/AgyDex/releases/latest)，确认后才下载更新包。切换前会校验 SHA-256 并试启动新版本。更新会保留设置、调用历史和项目权限，不会上传项目或会话数据。
 
 [版本说明](https://github.com/X-INside/AgyDex/releases/latest) · [从源码构建](#开发)
 
@@ -207,7 +161,7 @@ $update = "$HOME\.gemini\config\plugins\agydex\scripts\hot-update.ps1"
 
 | `writes` | 调度行为 |
 | --- | --- |
-| 省略 | 保留整个项目的写入权，适合旧调用和范围不确定的任务。 |
+| 省略 | 保留整个项目的写入权，适合写入范围不确定的任务。 |
 | `["src/parser.mjs","test/parser.test.mjs"]` | 声明项目相对路径，最多 32 项。相同文件、目录和子路径依序写入，互不重叠时可并行。 |
 | `[]` | 声明任务不会写文件，不占用写入范围，可与写任务并行。请在指令中明确要求不改动文件。 |
 
@@ -244,8 +198,8 @@ codex exec --model {model} --effort {effort} --no-read-memories --disable apps -
 ```
 
 - **推理强度** · 自动模式下由主会话请求 `xhigh` 或 `max`，再应用下表的会话规则。选择固定档位后，每次都使用该档位，忽略调用方的档位建议，会话记录仍然正常分组。
-- **上下文** · 新线程默认跳过 Codex 已保存的记忆，禁用 Apps 和 Plugins。续接和继承历史时移除仅限新任务的记忆参数。旧版默认命令自动迁移。自定义命令中的 `--ephemeral` 仍生效。手动指定工作目录、输出文件、远程服务或续接命令时不参与自动复用。
-- **本机历史** · Codex CLI 会在本机保存可续接的对话内容。AgyDex 的 `threads/` 只存线程映射、只读标记和累计用量。可在「运行策略 → Codex 上下文」改成「每次使用临时会话」，已有历史仍保留。升级前的临时任务无法恢复。
+- **上下文** · 新线程默认跳过 Codex 已保存的记忆，禁用 Apps 和 Plugins。续接和继承历史时移除仅限新任务的记忆参数。自定义命令中的 `--ephemeral` 仍生效。手动指定工作目录、输出文件、远程服务或续接命令时不参与自动复用。
+- **本机历史** · Codex CLI 会在本机保存可续接的对话内容。AgyDex 的 `threads/` 只存线程映射、只读标记和累计用量。可在「运行策略 → Codex 上下文」改成「每次使用临时会话」，已有历史仍保留。临时会话无法续接。
 - **长任务** · [AgyDex 的 MCP 配置](mcp_config.json)将 `agydex.timeoutSeconds` 设为 `-1`，关闭 Antigravity 对该服务的连接和单次工具调用超时。超过 3 分钟的任务可以继续运行，你仍可手动取消。仅完整替换 MCP 配置后才需重启 Antigravity。
 - **执行权限** · 只为可信项目开启调用。Codex 可以直接改动工作区文件，默认命令由 CLI 自身决定沙箱、审批及网络行为。项目开关不会授予 SSH 权限，非交互执行时需要人工审批的操作可能失败。
 
@@ -318,7 +272,7 @@ node $bridge doctor .
 | 找不到 Codex CLI | 检查 Antigravity 能否找到 Codex CLI。也可在 `~/.gemini/config/codex-bridge.json` 中将 `codexPath` 设为可执行文件的绝对路径。 |
 | 对话仍显示旧工具描述 | 新建对话或重新加载插件，刷新宿主缓存。 |
 | CLI 缺少参数或账号不支持模型 | 运行 `codex exec --help` 并核对模型访问权限。插件不会自动换用较弱的模型重试。 |
-| 委派失败或进程异常退出 | 插件会从 CLI 失败事件中提取简短原因并遮盖常见凭据。确认持锁进程退出后可自动恢复。旧版空锁文件有 30 秒保护期。 |
+| 委派失败或进程异常退出 | 插件会从 CLI 失败事件中提取简短原因并遮盖常见凭据。确认持锁进程退出后可自动恢复。 |
 | `agy --print` 退出码为 0 却没有记录 | 打印模式可能自动拒绝 MCP 调用。检查工具完成事件、实际回复和对应的已完成记录。下方有只临时放行 `codex_exec` 的测试方法。 |
 
 设置、项目开关、档位历史和用量记录保存在 `~/.gemini/config/codex-bridge-state/`。记录包含调用编号、项目文件夹名、模型、Codex 线程标识以及 Antigravity 主会话和调用子会话的标识摘要。手动别名保存在 `session-names.json`。宿主标题和预览短名只用于本机面板，不写入调用记录，也不会加入 Codex 提示词。AgyDex 不保存任务原文、计划文本、回答或原始命令日志。请勿在编辑器中填写密钥。
@@ -333,7 +287,7 @@ npm.cmd run package
 npm.cmd test
 ```
 
-运行 `npm.cmd run package` 在 `release/v1.0.YYYYMMDDHH/` 生成新安装包、兼容迁移包及各自校验文件。版本按本机小时生成，同一小时需要两次发布时可预留下一个版本号。兼容包复用 v1.0.2026123111 的固定入口，构建时优先读取本地发布包，缺失时从 GitHub 下载并核对固定摘要。使用 `npm.cmd run build` 可保留当前版本号。测试使用临时项目和模拟 CLI。
+运行 `npm.cmd run package` 在 `release/v1.0.YYYYMMDDHH/` 生成发布包和 SHA-256 校验文件。打包时如需从 GitHub 下载构建依赖，脚本会核对预设的 SHA-256。使用 `npm.cmd run build` 可保留当前版本号。测试使用临时项目和模拟 CLI。
 
 **可选的真实 CLI 测试会消耗模型额度并留下调用记录。** 安装后在源码目录运行以下命令，将项目和主模型替换为本机已开启的可信项目及可用模型。脚本使用 `agy --no-server --print`，通过当前进程的 `--settings` 临时允许 `mcp(agydex_agydex/codex_exec)`，不修改持久权限。
 
