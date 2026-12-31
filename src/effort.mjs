@@ -2,12 +2,13 @@ import fs from 'node:fs';
 import path from 'node:path';
 import {createHash, randomUUID} from 'node:crypto';
 import {z} from 'zod';
-import {configPath, key} from './policy.mjs';
+import {key} from './policy.mjs';
+import {userPaths} from './paths.mjs';
 import {level,effortValue,preferences} from './options.mjs';
 export {level,LEVELS} from './options.mjs';
 const base=preferences.parse({});
 const seriesId = z.string().regex(/^[a-z0-9][a-z0-9_-]{0,63}$/);
-export const policyDir = path.join(path.dirname(configPath), 'codex-bridge-state');
+export const policyDir = userPaths().state;
 export function digest(value) { return createHash('sha256').update(value).digest('hex'); }
 export function stateFile(root, dir = policyDir, mode='strict',context) {
   // One conversation can work in multiple roots. Its lock and state must follow it.

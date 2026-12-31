@@ -137,7 +137,7 @@ test('host titles win across both indices, only attested conversations are shown
   try {sqlite=process.getBuiltinModule('node:sqlite');} catch {}
   if(!sqlite) return t.skip('No built-in SQLite');
   const base=fs.mkdtempSync(path.join(dir,'with-index-'));
-  const dir2=path.join(base,'config','codex-bridge-state');
+  const dir2=path.join(base,'config','agydex');
   fs.mkdirSync(path.join(base,'antigravity'));
   const id=randomUUID();
   const db=new sqlite.DatabaseSync(path.join(base,'antigravity','conversation_summaries.db'));
@@ -173,7 +173,7 @@ test('mirrored desktop and CLI chats use their originating app and its current t
   const sqlite=process.getBuiltinModule?.('node:sqlite');
   if(!sqlite) return t.skip('No built-in SQLite');
   const base=fs.mkdtempSync(path.join(dir,'mirror-'));
-  const state=path.join(base,'config','codex-bridge-state');
+  const state=path.join(base,'config','agydex');
   const desktop=randomUUID(),cli=randomUUID();
   for(const app of ['antigravity-cli','antigravity']) {
     fs.mkdirSync(path.join(base,app));
@@ -196,7 +196,7 @@ test('live and recent calls use Antigravity names, independent of the Codex thre
   const sqlite=process.getBuiltinModule?.('node:sqlite');
   if(!sqlite) return t.skip('No built-in SQLite');
   const base=fs.mkdtempSync(path.join(dir,'caller-'));
-  const state=path.join(base,'config','codex-bridge-state');
+  const state=path.join(base,'config','agydex');
   const folder=path.join(base,'antigravity');
   fs.mkdirSync(folder);
   const db=new sqlite.DatabaseSync(path.join(folder,'conversation_summaries.db'));

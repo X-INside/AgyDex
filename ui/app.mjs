@@ -1,5 +1,6 @@
 import {App,applyDocumentTheme,applyHostStyleVariables} from '@modelcontextprotocol/ext-apps';
 import {version} from '../plugin.json';
+import {dashboardTools} from '../src/dashboard-tools.mjs';
 import {groupSessions,sessionName,sessionKey,sourceLabel,callerName,callerSource,mergeHistory,activityOnly} from './sessions.mjs';
 import {clockTime,commandSummary,reminders,displayTimeline,replyStatus} from './timeline.mjs';
 import {trendBuckets} from './trend.mjs';
@@ -71,7 +72,7 @@ async function pluginUpdate(install){
   $('releaseUrl').hidden=true;
   updateMessage('busy',install?'正在下载、校验并启动新版…':'正在检查 GitHub 正式版…');
   try{
-    const reply=await app.callServerTool({name:'codex_bridge_update',arguments:args},{timeout:65000});
+    const reply=await app.callServerTool({name:dashboardTools.update,arguments:args},{timeout:65000});
     const data=reply.structuredContent;
     if(reply.isError||!data)throw Error();
     if(data.error)return updateMessage('error',install?'未能完成热更新':'检查更新失败',data.error);
@@ -499,7 +500,7 @@ function drawLog(selected,overview) {
   expandOnce=focusCall='';
 }
 async function read(view,extra={}) {
-  const result=await app.callServerTool({name:'codex_bridge_stats',arguments:{view,...extra}});
+  const result=await app.callServerTool({name:dashboardTools.stats,arguments:{view,...extra}});
   if(result.isError||!result.structuredContent) throw Error('stats');
   const runtime=result._meta?.agydexRuntime;
   if(runtime?.version) {
@@ -604,7 +605,7 @@ $('aliasForm').onsubmit=async event=>{
   if(alias===previous) return $('aliasDialog').close();
   $('aliasSave').disabled=$('aliasCancel').disabled=$('aliasName').disabled=true;
   try {
-    const r=await app.callServerTool({name:'codex_bridge_alias',arguments:{session,alias,previous}});
+    const r=await app.callServerTool({name:dashboardTools.alias,arguments:{session,alias,previous}});
     if(r.structuredContent?.error) return put('aliasError',r.structuredContent.error);
     if(r.isError||r.structuredContent?.alias!==alias) throw Error();
     $('aliasDialog').close();
@@ -634,7 +635,7 @@ function displayProjects(list) {
       $('projectList').querySelectorAll('button').forEach(btn=>btn.disabled=true);
       feedback('正在保存…');
       try {
-        const r=await app.callServerTool({name:'codex_bridge_switch',arguments:{id:p.id,revision:p.revision,enabled:!p.enabled}});
+        const r=await app.callServerTool({name:dashboardTools.switch,arguments:{id:p.id,revision:p.revision,enabled:!p.enabled}});
         if(seq!==projectRequest) return;
         const updated=r.structuredContent?.projects;
         if(r.isError || !updated?.some(q=>q.id===p.id && q.enabled!==p.enabled)) throw Error();
@@ -785,7 +786,7 @@ async function save(section) {
   reflect();
   notice(section,'正在保存…');
   try {
-    const r=await app.callServerTool({name:'codex_bridge_settings',arguments:args});
+    const r=await app.callServerTool({name:dashboardTools.settings,arguments:args});
     if(r.isError||!r.structuredContent) throw Error();
     if(r.structuredContent.error) return notice(section,r.structuredContent.error,true);
     fillSettings(r.structuredContent,section);

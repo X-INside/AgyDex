@@ -30,7 +30,7 @@ async function until(condition,description,ms=4500) {
 async function setup(t,maxConcurrent=3) {
   const home=fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(),'agydex-queue-')));
   const project=path.join(home,'project'),config=path.join(home,'.gemini/config');
-  const dir=path.join(config,'codex-bridge-state'),id=randomUUID(),session=randomUUID();
+  const dir=path.join(config,'agydex'),id=randomUUID(),session=randomUUID();
   const file=name=>path.join(project,name),exists=name=>fs.existsSync(file(name));
   const clients=[];
   t.after(async()=>{
@@ -41,7 +41,7 @@ async function setup(t,maxConcurrent=3) {
   fs.mkdirSync(path.join(config,'projects'),{recursive:true});
   fs.writeFileSync(path.join(config,'projects',id+'.json'),JSON.stringify({id,name:'test',
     projectResources:{resources:[{folderUri:pathToFileURL(project).href}]}}));
-  fs.writeFileSync(path.join(config,'codex-bridge.json'),JSON.stringify({codexPath:process.execPath}));
+  fs.writeFileSync(path.join(config,'agydex.json'),JSON.stringify({codexPath:process.execPath}));
   fs.writeFileSync(file('exec'),'import('+JSON.stringify(worker)+');');
   fs.writeFileSync(file('counter'),'0');
   const limit=n=>saveSettings({...readSettings(dir),maxConcurrent:n},dir);
@@ -60,10 +60,10 @@ async function setup(t,maxConcurrent=3) {
     const call=(name,args={},signal)=>client.callTool({name,arguments:args},undefined,{signal,timeout:13000});
     const signed=(mode,args,conversation=session)=>({...args,...hookResult({hookEventName:'PreToolUse',workspacePaths:[project],
       rootConversationId:conversation,conversationId:conversation,projectId:id,toolCall:{name:'mcp_agydex_agydex_codex_'+mode,args}},dir).overwrite});
-    const stats=async(view,since)=>(await call('codex_bridge_stats',{view,since})).structuredContent;
+    const stats=async(view,since)=>(await call('agydex_stats',{view,since})).structuredContent;
     const enable=async enabled=>{
       const [p]=(await stats('projects')).projects;
-      const r=await call('codex_bridge_switch',{id,revision:p.revision,enabled});
+      const r=await call('agydex_switch',{id,revision:p.revision,enabled});
       assert.equal(r.structuredContent.projects[0].enabled,enabled);
     };
     async function launch(spec,writes,conversation=session,continuation) {
@@ -173,7 +173,7 @@ test('hot update pins cards, replies and write locks across versions and rollbac
   const admin=async(...args)=>JSON.parse((await promisify(execFile)(process.execPath,
     [path.join(plugin,'dist/entry.cjs'),...args],{cwd:home,windowsHide:true,
       env:{...process.env,HOME:home,USERPROFILE:home}})).stdout);
-  const active=async client=>(await client.call('open_codex_bridge')).structuredContent.version;
+  const active=async client=>(await client.call('open_agydex')).structuredContent.version;
   const usage=job=>JSON.parse(fs.readFileSync(path.join(dir,'usage',job.prepared.structuredContent.callId+'.json')));
   const answer=async job=>(await a.call('codex_card_result',{view:job.view,key:job.prepared._meta.resultKey})).structuredContent.answer;
   assert.equal(await active(other),current);

@@ -71,6 +71,8 @@ Expand-Archive -LiteralPath .\AgyDex-Install.zip -DestinationPath "$HOME\.gemini
 
 打开 **AgyDex → 插件设置 → 检查更新**，发现新版本后点击 **确认热更新**。窄窗口先点「更多」。正在运行的任务会继续执行，新任务使用更新后的版本。
 
+如果提示**入口不兼容**，请等执行中和排队的任务结束，退出 Antigravity 和 agy。将 `plugins/agydex/` 备份到 `plugins/` 之外，再按[首次安装](#首次安装)解压完整安装包。配置文件 `~/.gemini/config/agydex.json` 和数据目录 `~/.gemini/config/agydex/` 独立于插件目录，替换插件时请保留它们。其他路径中的数据不会自动导入。
+
 <p align="center">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="assets/preferences-dark.png">
@@ -230,7 +232,7 @@ codex exec --model {model} --effort {effort} --no-read-memories --disable apps -
 | 运行策略 | 查看 CLI 版本、路径和登录状态，选择模型、推理强度、档位识别和上下文复用方式。 |
 | 插件设置 | 检查并安装 GitHub 正式版。预览主题、调整提醒、编辑工具描述和命令模板，点击「保存设置」保留更改。 |
 
-「运行环境」显示实际调用的 CLI 版本。展开「CLI 路径」可查看查找来源和完整路径。一般无需配置。安装了多个版本时，可在 `~/.gemini/config/codex-bridge.json` 中将 `codexPath` 设为目标可执行文件的绝对路径。固定的 MCP 工具名 `codex_exec` 用于 Antigravity 后台委派。
+「运行环境」显示实际调用的 CLI 版本。展开「CLI 路径」可查看查找来源和完整路径。一般无需配置。安装了多个版本时，可在 `~/.gemini/config/agydex.json` 中将 `codexPath` 设为目标可执行文件的绝对路径。固定的 MCP 工具名 `codex_exec` 用于 Antigravity 后台委派。
 
 窄窗口下，从「更多」进入项目权限、运行策略和插件设置。首页和调用记录分别保留筛选条件。从首页点击「全部调用」，会带着当前项目和日期进入调用记录。
 
@@ -261,23 +263,25 @@ CLI 退出后，插件更新记录。如果回传后进程异常退出，卡片�
 在**目标项目根目录**执行以下诊断命令。诊断不会启动模型推理。
 
 ```powershell
-$bridge = Join-Path $HOME '.gemini\config\plugins\agydex\dist\server.cjs'
-node $bridge doctor .
+$agydex = Join-Path $HOME '.gemini\config\plugins\agydex\dist\server.cjs'
+node $agydex doctor .
 ```
 
 | 现象 | 排查方法 |
 | --- | --- |
 | 找不到项目或开关关闭 | 在 Antigravity 中打开本地项目，刷新「项目权限」并核对路径。更换项目目录后开关会重置。 |
 | 升级后出现 `connection closed` | 等正在运行的任务结束，完全退出并重新启动 Antigravity，以重建 MCP 连接。 |
-| 找不到 Codex CLI | 检查 Antigravity 能否找到 Codex CLI。也可在 `~/.gemini/config/codex-bridge.json` 中将 `codexPath` 设为可执行文件的绝对路径。 |
+| 找不到 Codex CLI | 检查 Antigravity 能否找到 Codex CLI。也可在 `~/.gemini/config/agydex.json` 中将 `codexPath` 设为可执行文件的绝对路径。 |
 | 对话仍显示旧工具描述 | 新建对话或重新加载插件，刷新宿主缓存。 |
 | CLI 缺少参数或账号不支持模型 | 运行 `codex exec --help` 并核对模型访问权限。插件不会自动换用较弱的模型重试。 |
 | 委派失败或进程异常退出 | 插件会从 CLI 失败事件中提取简短原因并遮盖常见凭据。确认持锁进程退出后可自动恢复。 |
 | `agy --print` 退出码为 0 却没有记录 | 打印模式可能自动拒绝 MCP 调用。检查工具完成事件、实际回复和对应的已完成记录。下方有只临时放行 `codex_exec` 的测试方法。 |
 
-设置、项目开关、档位历史和用量记录保存在 `~/.gemini/config/codex-bridge-state/`。记录包含调用编号、项目文件夹名、模型、Codex 线程标识以及 Antigravity 主会话和调用子会话的标识摘要。手动别名保存在 `session-names.json`。宿主标题和预览短名只用于本机面板，不写入调用记录，也不会加入 Codex 提示词。AgyDex 不保存任务原文、计划文本、回答或原始命令日志。请勿在编辑器中填写密钥。
+设置、项目开关、档位历史和用量记录保存在 `~/.gemini/config/agydex/`。记录包含调用编号、项目文件夹名、模型、Codex 线程标识以及 Antigravity 主会话和调用子会话的标识摘要。手动别名保存在 `session-names.json`。宿主标题和预览短名只用于本机面板，不写入调用记录，也不会加入 Codex 提示词。AgyDex 不保存任务原文、计划文本、回答或原始命令日志。请勿在编辑器中填写密钥。
 
 ## 开发
+
+**面板内部 MCP 工具**　`open_agydex` 打开面板，`agydex_stats` 读取数据，`agydex_settings` 保存设置，`agydex_switch` 切换项目权限，`agydex_alias` 编辑会话别名，`agydex_update` 检查并安装更新。这些工具仅供面板使用。模型仍通过 `codex_exec` 委派任务，在支持卡片的宿主中先调用 `codex_card`。
 
 ```powershell
 git clone https://github.com/X-INside/AgyDex.git

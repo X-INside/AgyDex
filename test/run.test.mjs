@@ -12,7 +12,7 @@ import {defaults} from '../src/settings.mjs';
 import {hostScope, readConfig, directory} from '../src/policy.mjs';
 
 const fixture = fileURLToPath(new URL('./fixture.mjs',import.meta.url));
-const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'codex-bridge 样例 '));
+const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'agydex 样例 '));
 const root = fs.realpathSync.native(dir);
 const context={session:digest('sample-session'),declaration:digest('sample-goal')};
 const params = {cli:{bin:process.execPath, prefix:[fixture]}, project:{root,enabled:true}, prompt:'hello',effort:'xhigh',context};

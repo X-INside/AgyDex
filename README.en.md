@@ -71,6 +71,8 @@ Preserve preferences, project permissions and history. Do not enable projects, r
 
 In AgyDex, open **插件设置 → 检查更新** (Plugin settings → Check for updates). If an update is available, select **确认热更新** (Confirm update). In narrow windows, open 更多 (More) first. Running tasks continue on their current version. New tasks use the updated version.
 
+If the updater reports an **incompatible launcher**, let active and queued tasks finish, then exit Antigravity and agy. Back up `plugins/agydex/` outside `plugins/` and follow the [first installation](#first-installation) instructions to extract the full package. Keep the separate configuration file `~/.gemini/config/agydex.json` and data directory `~/.gemini/config/agydex/`. AgyDex does not import data from other paths.
+
 <p align="center">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="assets/preferences-dark.png">
@@ -230,7 +232,7 @@ In 调用记录 (Call history), expand a conversation with 展开 and select 详
 | 运行策略 | Check the CLI version, path and login status. Choose the model, reasoning effort and thread policy. |
 | 插件设置 | Check and install GitHub releases, preview themes, adjust reminders and edit the tool description and command template. Click 保存设置 to save preferences. |
 
-运行环境 shows the detected CLI version. Expand CLI 路径 to see how AgyDex located the CLI and its full path. Automatic detection works for most installations. To choose among multiple installations, set `codexPath` in `~/.gemini/config/codex-bridge.json` to the absolute path of the executable. Antigravity uses the fixed MCP tool name `codex_exec` for background delegations.
+运行环境 shows the detected CLI version. Expand CLI 路径 to see how AgyDex located the CLI and its full path. Automatic detection works for most installations. To choose among multiple installations, set `codexPath` in `~/.gemini/config/agydex.json` to the absolute path of the executable. Antigravity uses the fixed MCP tool name `codex_exec` for background delegations.
 
 In narrow windows, open 更多 to reach permissions, settings and policy. Each tab keeps its own filters. Opening 全部调用 from the overview carries the selected project and date range into the history.
 
@@ -261,23 +263,25 @@ If a custom command already sets `--json`, `-o`, or `--output-last-message`, Agy
 From the **target project's root**, run this diagnostic without starting a model turn.
 
 ```powershell
-$bridge = Join-Path $HOME '.gemini\config\plugins\agydex\dist\server.cjs'
-node $bridge doctor .
+$agydex = Join-Path $HOME '.gemini\config\plugins\agydex\dist\server.cjs'
+node $agydex doctor .
 ```
 
 | Symptom | What to check |
 | --- | --- |
 | Project missing or disabled | Open a local folder as an Antigravity project, refresh 项目权限, and check the exact folder. Changing the project's folders resets the switch. |
 | `connection closed` after an update | Let active tasks finish, then fully exit and restart Antigravity to reconnect MCP. |
-| CLI not found | Check that Antigravity can find Codex CLI. You can set `codexPath` to the absolute executable path in `~/.gemini/config/codex-bridge.json`. |
+| CLI not found | Check that Antigravity can find Codex CLI. You can set `codexPath` to the absolute executable path in `~/.gemini/config/agydex.json`. |
 | Old tool description | Start a fresh conversation or reload the plugin to refresh cached tools. |
 | Missing flag or unsupported model | Check `codex exec --help` and model access. AgyDex never retries with a weaker model. |
 | Failed call or crashed process | AgyDex extracts a short reason from CLI failure events and masks common credentials. Locks recover when the owner has exited. |
 | `agy --print` exits with 0 but no record appears | Print mode may deny MCP calls. Verify the completed tool event, actual response and matching completed record. The optional test below grants temporary permission for `codex_exec`. |
 
-Local settings, project switches, reasoning history, and usage records live under `~/.gemini/config/codex-bridge-state/`. Usage records include call IDs, project folder names, models, Codex thread IDs, and hashed Antigravity root and child caller IDs. Manual aliases live in `session-names.json`. Host titles and short preview labels appear only in the local dashboard. They stay out of usage files and Codex prompts. AgyDex does not save prompts, plan text, answers, or raw command logs. Keep credentials out of the editor.
+Local settings, project switches, reasoning history, and usage records live under `~/.gemini/config/agydex/`. Usage records include call IDs, project folder names, models, Codex thread IDs, and hashed Antigravity root and child caller IDs. Manual aliases live in `session-names.json`. Host titles and short preview labels appear only in the local dashboard. They stay out of usage files and Codex prompts. AgyDex does not save prompts, plan text, answers, or raw command logs. Keep credentials out of the editor.
 
 ## Development
+
+**Dashboard MCP tools**　`open_agydex` opens the panel, `agydex_stats` reads data, `agydex_settings` saves preferences, `agydex_switch` toggles project permissions, `agydex_alias` edits conversation aliases and `agydex_update` checks for and installs updates. These tools are app-only. The model delegates tasks through `codex_exec` and first calls `codex_card` on hosts with card support.
 
 ```powershell
 git clone https://github.com/X-INside/AgyDex.git

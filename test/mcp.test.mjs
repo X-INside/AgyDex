@@ -19,7 +19,7 @@ test('Antigravity runs codex_exec in the background without the default MCP dead
 });
 
 test('built plugin negotiates stdio, advertises tools and rejects extra flags, wrong projects and disabled calls', async () => {
-  const home = fs.mkdtempSync(path.join(os.tmpdir(),'codex-bridge-home-'));
+  const home = fs.mkdtempSync(path.join(os.tmpdir(),'agydex-home-'));
   const root = path.join(home,'project with spaces');
   fs.mkdirSync(root);
   const registry=path.join(home,'.gemini','config','projects');
@@ -36,36 +36,36 @@ test('built plugin negotiates stdio, advertises tools and rejects extra flags, w
   try {
     await client.connect(transport);
     const {tools} = await client.listTools();
-    assert.deepEqual(tools.map(t=>t.name).sort(),['codex_bridge_alias','codex_bridge_settings','codex_bridge_stats','codex_bridge_switch','codex_doctor','codex_exec','open_codex_bridge']);
-    const meta=tools.find(t=>t.name==='open_codex_bridge')._meta;
+    assert.deepEqual(tools.map(t=>t.name).sort(),['agydex_alias','agydex_settings','agydex_stats','agydex_switch','codex_doctor','codex_exec','open_agydex']);
+    const meta=tools.find(t=>t.name==='open_agydex')._meta;
     assert.equal(meta['com.google.antigravity/ui'].entrypoints[0].type,'global');
-    assert.deepEqual(tools.find(t=>t.name==='codex_bridge_stats')._meta.ui.visibility,['app']);
+    assert.deepEqual(tools.find(t=>t.name==='agydex_stats')._meta.ui.visibility,['app']);
     const {contents}=await client.readResource({uri:meta.ui.resourceUri});
     assert.equal(meta['com.google.antigravity/ui'].entrypoints[0].title,'AgyDex');
     assert.ok(contents[0].text.includes('<h1>AgyDex</h1>'));
     assert.equal(contents[0].mimeType,'text/html;profile=mcp-app');
     assert.ok(contents[0].text.includes('<h3>账号每周额度</h3>'));
-    const open=await client.callTool({name:'open_codex_bridge',arguments:{}});
+    const open=await client.callTool({name:'open_agydex',arguments:{}});
     assert.equal(metadata.displayName,'AgyDex');
     assert.deepEqual(open.structuredContent,{version:metadata.version});
-    const stats=await client.callTool({name:'codex_bridge_stats',arguments:{view:'history'}});
+    const stats=await client.callTool({name:'agydex_stats',arguments:{view:'history'}});
     assert.deepEqual(stats.structuredContent,{rows:[],skipped:0});
-    const rename=async(session,alias,previous='')=>client.callTool({name:'codex_bridge_alias',arguments:{session,alias,previous}});
+    const rename=async(session,alias,previous='')=>client.callTool({name:'agydex_alias',arguments:{session,alias,previous}});
     assert.ok((await rename('../bad','bad')).isError);
     assert.match((await rename('a'.repeat(16),'hello')).structuredContent.error,/找不到/);
-    const usage=path.join(home,'.gemini/config/codex-bridge-state/usage');
+    const usage=path.join(home,'.gemini/config/agydex/usage');
     fs.mkdirSync(usage,{recursive:true});
     fs.writeFileSync(path.join(usage,'00000000-1111-2222-3333-444444444444.json'),JSON.stringify({
       session:'a'.repeat(64),project:'sample',start:20,end:30,mode:'exec',effort:'max',requested:'max',
       reason:'max_locked',status:'completed',thread:null,tokens:null,commands:0,
       timeline:{omitted:0,stages:[{kind:'working',at:20,end:30}]}}));
-    const read=async(view,since)=>(await client.callTool({name:'codex_bridge_stats',arguments:{view,since}})).structuredContent;
+    const read=async(view,since)=>(await client.callTool({name:'agydex_stats',arguments:{view,since}})).structuredContent;
     const snap=await read('history','');
     assert.equal(snap.rows.length,1);
     assert.ok(snap.rows[0].hasTimeline&&!snap.rows[0].timeline);
-    const trace=await client.callTool({name:'codex_bridge_stats',arguments:{view:'timeline',callId:snap.rows[0].id}});
+    const trace=await client.callTool({name:'agydex_stats',arguments:{view:'timeline',callId:snap.rows[0].id}});
     assert.deepEqual(trace.structuredContent.timeline.stages,[{kind:'working',at:20,end:30}]);
-    assert.ok((await client.callTool({name:'codex_bridge_stats',arguments:{view:'timeline',callId:'../test'}})).isError);
+    assert.ok((await client.callTool({name:'agydex_stats',arguments:{view:'timeline',callId:'../test'}})).isError);
     const session=snap.rows[0].session;
     assert.equal((await rename(session,'我的会话')).structuredContent.alias,'我的会话');
     const delta=await read('activity',snap.stamp);
@@ -76,8 +76,8 @@ test('built plugin negotiates stdio, advertises tools and rejects extra flags, w
     assert.deepEqual(tools.filter(t=>t._meta?.ui?.visibility?.[0]!=='app').map(t=>t.name),['codex_exec']);
     const tool=tools.find(t=>t.name==='codex_exec');
     assert.match(tool.description,/remote multi-GPU training/);
-    const fetchSettings=async()=>(await client.callTool({name:'codex_bridge_stats',arguments:{view:'settings'}})).structuredContent;
-    const save=async args=>(await client.callTool({name:'codex_bridge_settings',arguments:args})).structuredContent;
+    const fetchSettings=async()=>(await client.callTool({name:'agydex_stats',arguments:{view:'settings'}})).structuredContent;
+    const save=async args=>(await client.callTool({name:'agydex_settings',arguments:args})).structuredContent;
     const {settings,defaults,models}=await fetchSettings();
     assert.equal(settings.identityMode,'session');
     assert.equal(defaults.identityMode,'session');
@@ -85,9 +85,9 @@ test('built plugin negotiates stdio, advertises tools and rejects extra flags, w
     assert.equal(settings.longMinutes,15);
     assert.equal(settings.maxConcurrent,3);
     for(const maxConcurrent of [0,1.5,17,'3']) {
-      assert.ok((await client.callTool({name:'codex_bridge_settings',arguments:{...settings,maxConcurrent}})).isError);
+      assert.ok((await client.callTool({name:'agydex_settings',arguments:{...settings,maxConcurrent}})).isError);
     }
-    assert.ok((await client.callTool({name:'codex_bridge_settings',arguments:{...settings,idleMinutes:-1}})).isError);
+    assert.ok((await client.callTool({name:'agydex_settings',arguments:{...settings,idleMinutes:-1}})).isError);
     assert.equal(settings.description,tool.description);
     assert.ok(models.some(m=>m.model===settings.model&&m.levels.includes('max')));
     const selected=models.find(m=>m.model!==settings.model);
@@ -141,11 +141,11 @@ test('built plugin negotiates stdio, advertises tools and rejects extra flags, w
     const denied = await run({prompt:'test'});
     assert.equal(denied.isError,true);
     assert.match(denied.content[0].text,/项目权限/);
-    assert.deepEqual(tools.find(t=>t.name==='codex_bridge_switch')._meta.ui.visibility,['app']);
-    const list=async()=>(await client.callTool({name:'codex_bridge_stats',arguments:{view:'projects'}})).structuredContent.projects;
+    assert.deepEqual(tools.find(t=>t.name==='agydex_switch')._meta.ui.visibility,['app']);
+    const list=async()=>(await client.callTool({name:'agydex_stats',arguments:{view:'projects'}})).structuredContent.projects;
     const [project]=await list();
     assert.equal(project.enabled,false);
-    const toggle=(enabled,extra={})=>client.callTool({name:'codex_bridge_switch',arguments:{id:project.id,revision:project.revision,enabled,...extra}});
+    const toggle=(enabled,extra={})=>client.callTool({name:'agydex_switch',arguments:{id:project.id,revision:project.revision,enabled,...extra}});
     assert.ok((await toggle(true,{id:'unknown'})).isError);
     assert.ok((await toggle(true,{revision:'0'.repeat(64)})).isError);
     assert.ok((await toggle(true,{root:home})).isError);
@@ -156,14 +156,14 @@ test('built plugin negotiates stdio, advertises tools and rejects extra flags, w
     assert.deepEqual(fs.readdirSync(root),[]);
     // A valid executable can still fail the Codex version probe. Keep its
     // location available to the dashboard without adding it to history.
-    const config=path.join(home,'.gemini/config/codex-bridge.json');
+    const config=path.join(home,'.gemini/config/agydex.json');
     fs.writeFileSync(config,JSON.stringify({codexPath:process.execPath}));
-    const environment=await client.callTool({name:'codex_bridge_stats',arguments:{view:'policy'}});
+    const environment=await client.callTool({name:'agydex_stats',arguments:{view:'policy'}});
     assert.equal(environment.structuredContent.source,'policy');
     assert.equal(environment.structuredContent.error,'cli');
     assert.equal(environment._meta.cliPath,process.execPath);
     assert.equal(environment.structuredContent.cliPath,undefined);
-    const calls=await client.callTool({name:'codex_bridge_stats',arguments:{view:'history'}});
+    const calls=await client.callTool({name:'agydex_stats',arguments:{view:'history'}});
     assert.equal(calls._meta?.cliPath,undefined);
     fs.writeFileSync(config,JSON.stringify({codexPath:path.join(root,'missing.exe')}));
     assert.deepEqual(await read('policy'),{error:'cli',source:'policy'});

@@ -12,6 +12,7 @@ import {
   ToolListChangedNotificationSchema,ResourceListChangedNotificationSchema,
 } from '@modelcontextprotocol/sdk/types.js';
 import {releases} from './releases.mjs';
+import {dashboardTools,requiredTools} from './dashboard-tools.mjs';
 
 const root=path.resolve(__dirname,'..');
 const repo=releases(root);
@@ -40,9 +41,7 @@ async function connect(spec,host,onChanged) {
     const info=client.getServerVersion();
     if(info?.name!=='agydex'||info.version!==spec.version)throw Error('Runtime version mismatch');
     const {tools}=await client.listTools({},timeouts);
-    const required=['codex_exec','codex_doctor','open_codex_bridge','codex_bridge_stats',
-      'codex_bridge_settings','codex_bridge_alias','codex_bridge_switch'];
-    if(extensions?.[ui])required.push('codex_card','codex_card_progress','codex_card_result');
+    const required=requiredTools(!!extensions?.[ui]);
     if(!required.every(name=>tools.some(t=>t.name===name)))throw Error('Incompatible AgyDex tools');
     return backend;
   } catch(error){await client.close();throw error;}
@@ -129,7 +128,7 @@ async function serve() {
         }
         if(data.cliExited===false&&/^[0-9a-f-]{36}$/.test(data.callId))g.tails.add(data.callId);
       }
-      if(name==='codex_bridge_stats'){
+      if(name===dashboardTools.stats){
         result._meta={...result._meta,agydexRuntime:{version:g.version,
           previous:[...backends.values()].filter(b=>b!==g&&!b.closed).map(b=>b.version)}};
       }

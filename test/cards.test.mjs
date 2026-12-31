@@ -93,13 +93,13 @@ test('built desktop MCP creates two distinct views, streams progress and returns
   {timeout:18000},async t=>{
     const home=path.join(root,'home'),dir=path.join(home,'.gemini','config');
     const project=path.join(home,'project'),id=randomUUID(),conversation=randomUUID();
-    const policy=path.join(dir,'codex-bridge-state');
+    const policy=path.join(dir,'agydex');
     fs.mkdirSync(project,{recursive:true});
     fs.mkdirSync(path.join(dir,'projects'),{recursive:true});
     fs.writeFileSync(path.join(dir,'projects',id+'.json'),JSON.stringify({id,name:'demo',
       projectResources:{resources:[{folderUri:pathToFileURL(project).href}]}}));
     // Use node as the CLI, so "exec" is the fixture entry point. No API calls.
-    fs.writeFileSync(path.join(dir,'codex-bridge.json'),JSON.stringify({codexPath:process.execPath}));
+    fs.writeFileSync(path.join(dir,'agydex.json'),JSON.stringify({codexPath:process.execPath}));
     fs.writeFileSync(path.join(project,'exec'),'import('+JSON.stringify(pathToFileURL(fixture).href)+');');
     const env={HOME:home,USERPROFILE:home,CODEX_HOME:path.join(home,'.codex'),PLUGIN_ROOT:plugin};
     const open=async()=>{
@@ -114,21 +114,24 @@ test('built desktop MCP creates two distinct views, streams progress and returns
     const call=(name,args,options)=>client.callTool({name,arguments:args},undefined,options);
     const {tools}=await client.listTools();
     const meta=name=>tools.find(t=>t.name===name);
+    const panel=['agydex_alias','agydex_settings','agydex_stats','agydex_switch','agydex_update','open_agydex'];
+    assert.deepEqual(tools.map(t=>t.name).sort(),[...panel,'codex_card','codex_card_progress',
+      'codex_card_result','codex_doctor','codex_exec'].sort());
+    for(const name of panel)assert.deepEqual(meta(name)._meta.ui.visibility,['app']);
     assert.ok(meta('codex_exec').inputSchema.required.includes('card'));
     assert.ok(!meta('codex_exec')._meta.ui.resourceUri);
     assert.deepEqual(meta('codex_card_progress')._meta.ui.visibility,['app']);
     assert.deepEqual(meta('codex_card_result')._meta.ui.visibility,['app']);
-    assert.deepEqual(meta('codex_bridge_update')._meta.ui.visibility,['app']);
-    assert.ok((await call('codex_bridge_update',{action:'check',url:'https://example.com/'})).isError);
-    const stale=await call('codex_bridge_update',{action:'install',ticket:randomUUID()});
+    assert.ok((await call('agydex_update',{action:'check',url:'https://example.com/'})).isError);
+    const stale=await call('agydex_update',{action:'install',ticket:randomUUID()});
     assert.match(stale.structuredContent.error,/重新检查/);
     assert.deepEqual(meta('codex_card')._meta.ui.visibility,['model']);
     const uri=meta('codex_card')._meta.ui.resourceUri;
     const html=(await client.readResource({uri})).contents[0].text;
     assert.match(html,/codex_card_progress/);
-    assert.doesNotMatch(html,/codex_bridge_settings/);
-    const [p]=(await call('codex_bridge_stats',{view:'projects'})).structuredContent.projects;
-    assert.equal((await call('codex_bridge_switch',{id,revision:p.revision,enabled:true})).structuredContent.projects[0].enabled,true);
+    assert.doesNotMatch(html,/agydex_settings/);
+    const [p]=(await call('agydex_stats',{view:'projects'})).structuredContent.projects;
+    assert.equal((await call('agydex_switch',{id,revision:p.revision,enabled:true})).structuredContent.projects[0].enabled,true);
     const signed=(mode,args)=>{
       const event={hookEventName:'PreToolUse',rootConversationId:conversation,conversationId:conversation,projectId:id,
         workspacePaths:[project],toolCall:{name:'mcp_agydex_agydex_codex_'+mode,args}};

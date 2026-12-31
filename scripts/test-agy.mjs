@@ -23,7 +23,7 @@ const root=path.join(home,'config/plugins/agydex');
 const binary=path.join(home,'bin',process.platform==='win32'?'agy.exe':'agy');
 const client=new Client({name:'agydex-smoke-test',version:'1'});
 async function stats(view,params={}) {
-  const reply=await client.callTool({name:'codex_bridge_stats',arguments:{view,...params}});
+  const reply=await client.callTool({name:'agydex_stats',arguments:{view,...params}});
   if(reply.isError||!reply.structuredContent) throw Error('Cannot read installed AgyDex '+view);
   return reply.structuredContent;
 }

@@ -12,6 +12,7 @@ import {projects,switchProject} from './projects.mjs';
 import {defaults,defaultDescription,readSettings,saveSettings} from './settings.mjs';
 import {preferences,modelOptions} from './options.mjs';
 import {githubUpdates} from './updates.mjs';
+import {dashboardTools} from './dashboard-tools.mjs';
 import metadata from '../plugin.json' with {type:'json'};
 
 const uri='ui://'+metadata.name+'/dashboard.html';
@@ -27,7 +28,7 @@ export function dashboard(server,updateTool) {
     const dir=typeof __dirname==='string'?__dirname:path.resolve('dist');
     return {contents:[{...resource,uri,text:fs.readFileSync(path.join(dir,'app.html'),'utf8')}]};
   });
-  registerAppTool(server,'open_codex_bridge',{
+  registerAppTool(server,dashboardTools.open,{
     title:'AgyDex',description:'Open the AgyDex usage dashboard and policy view. No model call.',
     inputSchema:{},annotations,
     _meta:{ui:{resourceUri:uri,visibility:['app']},'com.google.antigravity/ui':{entrypoints:[
@@ -36,7 +37,7 @@ export function dashboard(server,updateTool) {
     ]}},
   },async()=>result({version:metadata.version}));
   let pending;
-  registerAppTool(server,'codex_bridge_settings',{
+  registerAppTool(server,dashboardTools.settings,{
     title:'保存调用设置',description:'Save the dashboard editor values.',
     inputSchema:preferences.partial().extend({description:z.string(),command:z.string(),revision:z.string()}).strict(),
     _meta:{ui:{visibility:['app']}},
@@ -50,14 +51,14 @@ export function dashboard(server,updateTool) {
       return result({error:e.code?'无法保存调用设置，请检查文件权限或稍后重试。':e.message});
     }
   });
-  registerAppTool(server,'codex_bridge_switch',{
+  registerAppTool(server,dashboardTools.switch,{
     title:'设置项目的 Codex CLI 开关',
     description:'Dashboard project switch. Only for direct user interaction in the app.',
     inputSchema:z.object({id:z.string().min(1).max(256),revision:z.string().regex(/^[0-9a-f]{64}$/),enabled:z.boolean()}).strict(),
     _meta:{ui:{visibility:['app']}},
     annotations:{readOnlyHint:false,destructiveHint:false,idempotentHint:true,openWorldHint:false},
   },async args=>result({projects:switchProject(args)}));
-  registerAppTool(server,'codex_bridge_alias',{
+  registerAppTool(server,dashboardTools.alias,{
     title:'本机会话别名',description:'Edit a local display name in AgyDex. An empty name restores the original.',
     inputSchema:aliasInput,_meta:{ui:{visibility:['app']}},
     annotations:{readOnlyHint:false,destructiveHint:false,idempotentHint:false,openWorldHint:false},
@@ -67,7 +68,7 @@ export function dashboard(server,updateTool) {
       return result({alias:saveAlias(args)});
     } catch(e) {return result({error:e.code?'保存别名失败，请稍后重试。':e.message});}
   });
-  registerAppTool(server,'codex_bridge_stats',{
+  registerAppTool(server,dashboardTools.stats,{
     title:'AgyDex usage',description:'Read-only data for the AgyDex dashboard.',
     inputSchema:z.object({view:z.enum(['history','activity','timeline','account','policy','projects','settings']),since:z.string().optional(),callId:z.string().uuid().optional()}).strict(),
     _meta:{ui:{visibility:['app']}},annotations:{...annotations,openWorldHint:true},
@@ -96,7 +97,7 @@ export function dashboard(server,updateTool) {
     return result(await pending);
   });
   const update=githubUpdates(process.env.PLUGIN_ROOT);
-  return registerAppTool(server,'codex_bridge_update',{
+  return registerAppTool(server,dashboardTools.update,{
     title:'AgyDex 插件更新',description:'Check the official GitHub release or confirm a checked update in the dashboard.',
     inputSchema:z.object({action:z.enum(['check','install']),ticket:z.string().uuid().optional()}).strict(),
     _meta:{ui:{visibility:['app']}},

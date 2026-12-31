@@ -9,6 +9,7 @@ import {fromBufferPromise} from 'yauzl';
 import {Client} from '@modelcontextprotocol/sdk/client/index.js';
 import {StdioClientTransport} from '@modelcontextprotocol/sdk/client/stdio.js';
 import {releases} from './releases.mjs';
+import {requiredTools} from './dashboard-tools.mjs';
 
 const repo='X-INside/AgyDex';
 const latest='https://api.github.com/repos/'+repo+'/releases/latest';
@@ -95,8 +96,7 @@ async function probe(root,candidate,signal){
       args:[path.join(candidate.folder,'server.cjs')],env:{...process.env,PLUGIN_ROOT:root}}),opts);
     const info=client.getServerVersion();
     const {tools}=await client.listTools({},opts);
-    const names=['codex_exec','codex_doctor','open_codex_bridge','codex_bridge_stats','codex_bridge_update',
-      'codex_bridge_settings','codex_bridge_switch','codex_bridge_alias','codex_card','codex_card_progress','codex_card_result'];
+    const names=requiredTools(true);
     requireValid(info?.name==='agydex'&&info.version===candidate.version&&names.every(n=>tools.some(t=>t.name===n)),
       '新版工具不兼容，请在任务结束后完整升级。');
     for(const name of ['dashboard','task-v1']){

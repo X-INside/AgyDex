@@ -157,6 +157,9 @@ test('a verified update probes the new MCP backend before switching and retains 
   assert.equal(offer.latest,next);
   assert.deepEqual(calls,[url]);
   assert.deepEqual(await install(offer.ticket),{current:next,installed:true});
+  assert.equal(store.state,path.join(home,'.gemini','config','agydex'));
+  assert.deepEqual(fs.readdirSync(path.join(home,'.gemini','config')),['agydex']);
+  assert(fs.existsSync(path.join(store.state,'runtimes')));
   assert.equal(store.load(store.selected().current).version,next);
   assert.equal(store.selected().previous,store.base.id);
   assert.match((await install(offer.ticket)).error,/失效/);

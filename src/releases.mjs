@@ -1,10 +1,10 @@
 // The host loads the fixed entry once. Only a local operator (never an MCP
 // argument) may stage trusted code and change the per-installation pointer.
 import fs from 'node:fs';
-import os from 'node:os';
 import path from 'node:path';
 import {createHash,randomUUID} from 'node:crypto';
 import {tryLock} from './lock.mjs';
+import {userPaths} from './paths.mjs';
 
 const hash=data=>createHash('sha256').update(data).digest('hex');
 const read=file=>fs.readFileSync(file,'utf8');
@@ -20,7 +20,7 @@ const manifest='runtime.json';
 export function describe(root) {
   const {version:release,...plugin}=JSON.parse(read(path.join(root,'plugin.json')));
   if(plugin.name!=='agydex'||!version.test(release)) throw Error('Invalid AgyDex package');
-  const abi=hash(JSON.stringify([1,plugin,...fixed.map(name=>fileHash(path.join(root,name)))]));
+  const abi=hash(JSON.stringify([2,plugin,...fixed.map(name=>fileHash(path.join(root,name)))]));
   const hashes=files.map(name=>fileHash(path.join(root,'dist',name)));
   return {version:release,abi,hashes};
 }
@@ -40,7 +40,7 @@ export function releases(root) {
   const raw=read(path.join(bundled,manifest)),abi=JSON.parse(raw).abi;
   const base=verify(bundled,abi,hash(raw));
   const scope=process.platform==='win32'?root.toLowerCase():root;
-  const state=path.join(os.homedir(),'.gemini','config','codex-bridge-state');
+  const state=userPaths().state;
   // Keep paths below Windows' legacy child-process limit even with a deep
   // user profile. Verify the full manifest digest when loading each runtime.
   const folder=path.join(state,'runtimes',hash(JSON.stringify([scope,base.id])).slice(0,32));

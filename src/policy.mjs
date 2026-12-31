@@ -3,8 +3,9 @@ import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { z } from 'zod';
+import { userPaths } from './paths.mjs';
 
-export const configPath = path.join(os.homedir(), '.gemini', 'config', 'codex-bridge.json');
+export const configPath = userPaths().config;
 export const MODEL = 'gpt-6.3-astra';
 const schema = z.object({
   // Legacy lists are accepted for compatibility, never as a grant.

@@ -58,6 +58,6 @@ export function queryQuota(cli,timeout=14000) {
         try { receive(JSON.parse(line)); } catch { /* Ignore non-protocol output. */ }
       }
     });
-    send('initialize',{clientInfo:{name:'codex_bridge',version:metadata.version},capabilities:{experimentalApi:true}},1);
+    send('initialize',{clientInfo:{name:metadata.name,version:metadata.version},capabilities:{experimentalApi:true}},1);
   });
 }

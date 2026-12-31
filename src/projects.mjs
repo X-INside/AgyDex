@@ -4,9 +4,10 @@ import {fileURLToPath} from 'node:url';
 import {randomUUID} from 'node:crypto';
 import {configPath,directory,key,localPluginRoot} from './policy.mjs';
 import {digest} from './effort.mjs';
+import {userPaths} from './paths.mjs';
 
 const base=path.dirname(configPath);
-const fileFor=(dir,id)=>path.join(dir,'codex-bridge-state','projects',digest(id)+'.json');
+const fileFor=(dir,id)=>path.join(userPaths(dir).state,'projects',digest(id)+'.json');
 const rootsKey=roots=>digest(JSON.stringify(roots.map(key).sort()));
 export const offMessage='当前项目未开启 Codex CLI。请在 Antigravity 左栏 → AgyDex → 项目权限 中打开该项目。';
 

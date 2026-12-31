@@ -62,22 +62,22 @@ function host(html) {
     if(d.method!=='tools/call')return;
     const {name,arguments:a}=d.params;
     let result;
-    if(name==='codex_bridge_stats') {
+    if(name==='agydex_stats') {
       if(a.view==='activity'){
         result={stamp:'fresh',queue,changes,removed:[]};
         changes=undefined;
       }else result={history:{rows,stamp:'recent',queue},settings:config,account:quota,projects:{projects},
         policy:{version:'0.180.0-alpha.5.1',login:'logged-in',compatible:true,source:'PATH'}}[a.view];
-    }else if(name==='codex_bridge_update'){
+    }else if(name==='agydex_update'){
       updateCalls.push(a);
       return reply({content:[],structuredContent:updateResult,_meta:{ticket:'test-confirmation'}});
-    }else if(name==='codex_bridge_switch'){
+    }else if(name==='agydex_switch'){
       projects.find(p=>p.id===a.id).enabled=a.enabled;
       result={projects};
-    }else if(name==='codex_bridge_settings'){
+    }else if(name==='agydex_settings'){
       Object.assign(settings,a);
       result=config;
-    }else if(name==='codex_bridge_alias'){
+    }else if(name==='agydex_alias'){
       for(const r of rows)if(r.session===a.session)r.alias=a.alias;
       result={alias:a.alias};
     }else throw Error('unexpected call '+name);

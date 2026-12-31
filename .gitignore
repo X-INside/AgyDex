@@ -15,5 +15,5 @@ Thumbs.db
 /.gemini/
 *.pem
 *.key
-/codex-bridge.json
-/codex-bridge-state/
+/agydex.json
+/agydex/
