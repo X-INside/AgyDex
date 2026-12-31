@@ -6,9 +6,16 @@ import {clockTime,commandSummary,reminders,displayTimeline,replyStatus} from './
 import {trendBuckets} from './trend.mjs';
 import {tokenAmount} from './token-count.mjs';
 import {taskStatus,queueLabels,routeLabel} from './outcome.mjs';
+import {replaceDashboard} from './reload.mjs';
 
-const app=new App({name:'AgyDex',version},{});
-const $=id=>document.getElementById(id);
+const handoff=document.currentScript?.agydex;
+if(handoff&&handoff.version!==version) throw Error('Dashboard version mismatch');
+const app=handoff?.app??new App({name:'AgyDex',version},{});
+const lifetime=handoff?.lifetime??new AbortController();
+const {signal}=lifetime;
+// An old request can finish after a swap. Keep its writes in its own tree.
+const root=document.getElementById('dashboard');
+const $=id=>root.querySelector('#'+id);
 const put=(id,text)=>$(id).textContent=text;
 const esc=s=>String(s).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;');
 const number=n=>n==null?'—':n.toLocaleString('en-US',{maximumFractionDigits:6});
@@ -62,6 +69,34 @@ function updateMessage(state,title,message=''){
   put('updateMessage',message);
   $('updateMessage').hidden=!message;
   $('installUpdate').hidden=state!=='available';
+  $('retryDashboard').hidden=state!=='retry';
+}
+async function reloadDashboard(target) {
+  $('checkUpdate').disabled=true;
+  updateMessage('busy','已更新至 v'+target,'正在加载新版界面…');
+  try {
+    // A separate call after installation is routed to the newly active runtime.
+    // Do not race a save or drop an open alias editor while fetching the bundle.
+    let reply,revision;
+    do {
+      while(busy||$('aliasDialog').open) await new Promise(resolve=>setTimeout(resolve,100));
+      revision=saved?.revision;
+      reply=await app.callServerTool({name:dashboardTools.stats,arguments:{view:'dashboard'}},{timeout:15000});
+    } while(busy||$('aliasDialog').open||saved?.revision!==revision);
+    const editor=reply.structuredContent;
+    if(reply.isError||editor?.version!==target||!editor.settings||!reply._meta?.dashboardHtml||
+      (reply._meta.agydexRuntime&&reply._meta.agydexRuntime.version!==target)) throw Error('Dashboard unavailable');
+    const changes={};
+    if(saved) for(const key of Object.values(sections).flat()) {
+      if(valueOf(key)!==saved[key]) changes[key]=valueOf(key);
+    }
+    replaceDashboard(reply._meta.dashboardHtml,{app,version:target,tab,editor,changes,revision});
+    lifetime.abort();
+  } catch {
+    $('checkUpdate').disabled=false;
+    updateMessage('retry','已更新至 v'+target,'新任务已使用新版。界面加载失败，请重试。');
+    $('retryDashboard').onclick=()=>reloadDashboard(target);
+  }
 }
 async function pluginUpdate(install){
   if(updating||install&&!offer)return;
@@ -77,9 +112,9 @@ async function pluginUpdate(install){
     if(reply.isError||!data)throw Error();
     if(data.error)return updateMessage('error',install?'未能完成热更新':'检查更新失败',data.error);
     showVersion(data.current);
-    if(data.installed){
+    if(data.installed||(data.current===data.latest&&data.current>version)){
       policy=null;
-      return updateMessage('done','已更新至 v'+data.current,'新任务将使用新版。'+(editing()?'请先保存更改，再重新打开面板。':'重新打开面板即可加载新版界面。'));
+      return await reloadDashboard(data.current);
     }
     releaseTag=data.latest;
     if(data.current===data.latest)return updateMessage('done','已是最新正式版');
@@ -128,10 +163,10 @@ for(const name of ['menu','quota']) {
     if(show) setPopup(name,true);
   };
 }
-document.addEventListener('pointerdown',e=>{
+root.addEventListener('pointerdown',e=>{
   if(!e.target.closest('#quota,#account,#menu,#secondary')) closePopups();
 });
-document.addEventListener('focusin',e=>{
+root.addEventListener('focusin',e=>{
   if(!e.target.closest('#quota,#account,#menu,#secondary')) closePopups();
 });
 document.addEventListener('keydown',e=>{
@@ -140,10 +175,10 @@ document.addEventListener('keydown',e=>{
     closePopups();
     $(name).focus();
   }
-});
-matchMedia('(max-width:660px)').addEventListener('change',closePopups);
+},{signal});
+matchMedia('(max-width:660px)').addEventListener('change',closePopups,{signal});
 
-function setTab(next) {
+function setTab(next,readEditor=true) {
   const fromMenu=$('secondary').contains(document.activeElement)&&$('menu').offsetWidth;
   closePopups();
   if(next!=='records') highlight='';
@@ -153,7 +188,7 @@ function setTab(next) {
     setDays(periods[tab]);
     $('project').value=projects[tab];
   }
-  document.querySelectorAll('[data-tab]').forEach(el=>el.setAttribute('aria-pressed',el.dataset.tab===tab));
+  root.querySelectorAll('[data-tab]').forEach(el=>el.setAttribute('aria-pressed',el.dataset.tab===tab));
   const secondary=$('secondary').querySelector('[aria-pressed=true]');
   put('menuText',secondary?.textContent||'更多');
   $('menu').classList.toggle('selected',!!secondary);
@@ -163,7 +198,7 @@ function setTab(next) {
   $('active').hidden=!overview||!$('tasks').childElementCount;
   $('session').hidden=$('status').hidden=$('recordTitle').hidden=!history;
   $('recentTabs').hidden=$('more').hidden=!overview;
-  if((tab==='settings'||tab==='policy')&&!editing()) loadSettings();
+  if(readEditor&&(tab==='settings'||tab==='policy')&&!editing()) loadSettings();
   if(tab==='access') readProjects();
   if(tab==='policy'&&!policy) readPolicy();
   if(overview||history) local(loaded);
@@ -257,8 +292,8 @@ function plot(records) {
 
 function clocks() {
   const now=Date.now();
-  for(const el of document.querySelectorAll('[data-since]')) el.textContent=duration(now-Number(el.dataset.since));
-  for(const el of document.querySelectorAll('[data-alert]')) {
+  for(const el of root.querySelectorAll('[data-since]')) el.textContent=duration(now-Number(el.dataset.since));
+  for(const el of root.querySelectorAll('[data-alert]')) {
     const row=liveRows.get(el.dataset.alert);
     const text=row?reminders(row,saved,now).join(' · '):'';
     if(el.textContent!==text) el.textContent=text;
@@ -518,7 +553,7 @@ function addCallOption(r) {
   if(![...$('session').options].some(o=>o.value===key)) $('session').add(new Option('未识别 · #'+r.id.slice(0,6),key));
 }
 function watchHistory() {
-  return !document.hidden&&(tab==='usage'||tab==='records');
+  return !signal.aborted&&!document.hidden&&(tab==='usage'||tab==='records');
 }
 async function local(auto=false) {
   clearTimeout(poll);
@@ -580,8 +615,9 @@ async function local(auto=false) {
     if(seq===request&&watchHistory()) poll=setTimeout(()=>local(true),1000);
   }
 }
-document.addEventListener('visibilitychange',()=>{if(watchHistory()) local(loaded);else clearTimeout(poll);});
-setInterval(()=>{if(watchHistory()) clocks();},1000);
+document.addEventListener('visibilitychange',()=>{if(watchHistory()) local(loaded);else clearTimeout(poll);},{signal});
+const clockTimer=setInterval(()=>{if(watchHistory()) clocks();},1000);
+signal.addEventListener('abort',()=>{clearTimeout(poll);clearInterval(clockTimer);request++;projectRequest++;});
 let renaming;
 $('log').onclick=event=>{
   const button=event.target.closest('[data-alias]');
@@ -831,7 +867,7 @@ async function refresh() {
     await Promise.all([local(),!editing()&&loadSettings(),tab==='usage'&&refreshQuota()]);
   } finally {$('refresh').disabled=false;}
 }
-document.querySelectorAll('[data-tab]').forEach(el=>el.onclick=()=>setTab(el.dataset.tab));
+root.querySelectorAll('[data-tab]').forEach(el=>el.onclick=()=>setTab(el.dataset.tab));
 function setDays(n) {
   days=n;page=0;
   periods[tab]=n;
@@ -886,8 +922,24 @@ function theme(ctx) {
   }
   applyTheme();
 }
-systemTheme.addEventListener('change',applyTheme);
-applyTheme();
-app.onhostcontextchanged=theme;
-app.ontoolresult=()=>{};
-app.connect().then(()=>{theme(app.getHostContext());return refresh();}).catch(()=>warning('无法连接 Antigravity，请重新打开 AgyDex。'));
+systemTheme.addEventListener('change',applyTheme,{signal});
+if(handoff) {
+  const {editor,changes,revision}=handoff;
+  // Restore only edited values. Keep the draft's original revision so a
+  // concurrent edit in another window still triggers the normal conflict check.
+  fillSettings({...editor,settings:{...editor.settings,...changes}});
+  saved=Object.keys(changes).length?{...editor.settings,revision}:editor.settings;
+  theme(app.getHostContext());
+  reflect();
+  for(const section of Object.keys(sections)) changed(section);
+  setTab(handoff.tab,false);
+  updateMessage('done','已更新至 v'+version,editing()?'已保留未保存的更改。':'新版界面已加载。');
+  app.onhostcontextchanged=theme;
+  handoff.ready=true;
+  refreshQuota();
+} else {
+  applyTheme();
+  app.onhostcontextchanged=theme;
+  app.ontoolresult=()=>{};
+  app.connect().then(()=>{theme(app.getHostContext());return refresh();}).catch(()=>warning('无法连接 Antigravity，请重新打开 AgyDex。'));
+}

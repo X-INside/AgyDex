@@ -193,6 +193,10 @@ test('hot update pins cards, replies and write locks across versions and rollbac
   assert.equal((await admin('update',candidate)).active.version,next);
   assert.equal(await active(other),next);
   assert.equal(await active(a),next);
+  const panel=await a.call('agydex_stats',{view:'dashboard'});
+  assert.equal(panel.structuredContent.version,next);
+  assert.equal(panel._meta.agydexRuntime.version,next);
+  assert.equal(panel._meta.dashboardHtml,fs.readFileSync(path.join(candidate,'dist/app.html'),'utf8'));
   const crossed=await a.call('codex_exec',a.signed('exec',{card:prepared.structuredContent.card,effort:'xhigh',writes:[]}));
   assert.equal(crossed.content[0].text,'answer prepared');
   assert.equal(usage({prepared}).runtime,current);
@@ -398,7 +402,13 @@ test('three MCP processes share three slots under burst load, never double-book 
   const responses=await Promise.all(all.map(j=>j.result));
   for(const [i,r] of responses.entries()) assert.equal(r.content?.[0].text,'answer job'+i,JSON.stringify(r));
   assert.equal(new Set(responses.map(r=>r.structuredContent.callId)).size,all.length);
-  await until(()=>preflight(dir,()=>false).ready,'all tickets released');
+  try {await until(()=>preflight(dir,()=>false).ready,'all tickets released');}
+  catch(e) {
+    const queue=fs.readdirSync(path.join(dir,'queue'));
+    const pending=fs.readdirSync(path.join(dir,'usage')).filter(f=>f.endsWith('.json'))
+      .map(f=>JSON.parse(fs.readFileSync(path.join(dir,'usage',f),'utf8'))).filter(row=>row.status!=='completed');
+    assert.fail(e.message+' '+JSON.stringify({preflight:preflight(dir,()=>false),queue,pending}));
+  }
   const {rows}=await a.stats('history');
   assert.equal(rows.length,all.length);
   assert.equal(get('counter'),4);

@@ -46,7 +46,7 @@ function host({html,defaultPromptPrefix}) {
   const config={settings,defaults:{...settings},models:[{model:settings.model,levels:['xhigh','max']}]};
   const projects=['AgyDex','Checkout',long].map((name,i)=>({name,roots:['C:/Projects/'+name],id:i+'',enabled:!i,revision:'test'}));
   let quota={limits:[{left:92,minutes:10080,reset:now+604800000}],updated:now},queue=[];
-  let changes,updateResult;
+  let changes,updateResult,broken=false;
   const updateCalls=[];
   window.fixture={
     theme:theme=>panel.contentWindow.postMessage({jsonrpc:'2.0',method:'ui/notifications/host-context-changed',params:{theme}},'*'),
@@ -55,16 +55,28 @@ function host({html,defaultPromptPrefix}) {
     queue:()=>{queue=[{id:'123456789',project:long,queuedAt:now,queueReason:'resource'}];},
     quota:value=>{quota=value;},
     idle:()=>{rows=rows.slice(1);queue=[];},
-    updates:value=>{updateResult=value;},updateCalls,projects,settings
+    updates:value=>{updateResult=value;},updateCalls,projects,settings,
+    breakPanel:value=>{broken=value;},connections:0,panelReads:0
   };
   addEventListener('message',({source,data:d})=>{
     if(source!==panel.contentWindow)return;
     const reply=result=>source.postMessage({jsonrpc:'2.0',id:d.id,result},'*');
-    if(d.method==='ui/initialize')reply({protocolVersion:d.params.protocolVersion,hostInfo:{name:'test',version:'1'},hostCapabilities:{serverTools:{}},hostContext:{theme:'light'}});
+    if(d.method==='ui/initialize'){
+      window.fixture.connections++;
+      reply({protocolVersion:d.params.protocolVersion,hostInfo:{name:'test',version:'1'},hostCapabilities:{serverTools:{}},hostContext:{theme:'light'}});
+    }
     if(d.method!=='tools/call')return;
     const {name,arguments:a}=d.params;
     let result;
     if(name==='agydex_stats') {
+      if(a.view==='dashboard'){
+        window.fixture.panelReads++;
+        const version=updateResult.current;
+        const next=html.replaceAll(/1\.0\.\d{10}/g,version).replace('id="dashboard"','id="dashboard" data-release="'+version+'"')
+          .replace('</style>','body{--loaded: "'+version+'"}</style>');
+        const dashboardHtml=broken?next.replace(/<script>[\s\S]+<\/script>/,'<script>void 0<\/script>'):next;
+        return reply({content:[],structuredContent:{...config,version},_meta:{dashboardHtml,agydexRuntime:{version}}});
+      }
       if(a.view==='activity'){
         result={stamp:'fresh',queue,changes,removed:[]};
         changes=undefined;
@@ -252,6 +264,9 @@ try {
   await loc('#promptPrefix').fill(custom);
   await choose('#prefixMode','always');
   assert.match(await loc('#prefixNotice').innerText(),/Token/);
+  await go('policy');
+  await choose('#maxConcurrent','4');
+  await go('settings');
   assert.deepEqual(await page.evaluate(()=>window.fixture.updateCalls),[]);
   const current=(await loc('#updateVersion').innerText()).slice(1),latest='1.0.'+(Number(current.slice(4,8))+1)+'010109';
   const simulate=async value=>{
@@ -276,13 +291,22 @@ try {
   assert.equal(await page.evaluate(()=>window.fixture.updateCalls.some(a=>a.action==='install')),false);
   await page.evaluate(current=>window.fixture.updates({current,installed:true}),latest);
   await click('#installUpdate');
-  await loc('#updateTitle').filter({hasText:'已更新'}).waitFor();
+  await loc('#dashboard[data-release="'+latest+'"]').waitFor();
+  await loc('#updateMessage').filter({hasText:'已保留未保存'}).waitFor();
+  assert.equal(await loc('#settings').isVisible(),true);
+  assert.equal(await loc('#save').isEnabled(),true);
+  assert.equal(await loc('#promptPrefix').inputValue(),custom);
+  assert.equal(await loc('body').evaluate(el=>getComputedStyle(el).getPropertyValue('--loaded').replaceAll('"','').trim()),latest);
+  assert.equal(await page.evaluate(()=>window.fixture.connections),1);
+  assert.equal(await page.evaluate(()=>window.fixture.panelReads),1);
   assert.equal(await loc('#updateVersion').innerText(),'v'+latest);
   assert.deepEqual(await page.evaluate(()=>window.fixture.updateCalls.at(-1)),{action:'install',ticket:'test-confirmation'});
   await page.setViewportSize({width:400,height:620});
   assert.ok(await loc('#save').evaluate(el=>el.getBoundingClientRect().bottom<=innerHeight));
   await setWidth(320);
   await go('policy');
+  assert.equal(await loc('#maxConcurrent').inputValue(),'4');
+  assert.equal(await page.evaluate(()=>window.fixture.settings.maxConcurrent),3);
   assert.equal(await loc('#threadMode').inputValue(),'pool');
   await choose('#threadMode','ephemeral');
   assert.match(await loc('#threadHint').innerText(),/独立执行/);
@@ -303,6 +327,24 @@ try {
   await click('#discard');
   await loc('#save:disabled').waitFor();
   assert.equal(await loc('#promptPrefix').inputValue(),custom);
+  const newer=latest.slice(0,-2)+'10';
+  await simulate({current:latest,latest:newer,size:1300000});
+  await page.evaluate(current=>{
+    window.fixture.breakPanel(true);
+    window.fixture.updates({current,installed:true});
+  },newer);
+  await click('#installUpdate');
+  await loc('#retryDashboard').waitFor();
+  assert.equal(await loc('#dashboard').getAttribute('data-release'),latest);
+  assert.equal(await loc('#promptPrefix').inputValue(),custom);
+  await check('retry narrow');
+  await page.evaluate(()=>window.fixture.breakPanel(false));
+  await click('#retryDashboard');
+  await loc('#dashboard[data-release="'+newer+'"]').waitFor();
+  assert.equal(await loc('#updateMessage').innerText(),'新版界面已加载。');
+  assert.equal(await page.evaluate(()=>window.fixture.connections),1);
+  assert.equal(await page.evaluate(()=>window.fixture.panelReads),3);
+  assert.equal(await page.evaluate(()=>window.fixture.updateCalls.filter(c=>c.action==='install').length),2);
   await go('usage');
   await click('#quota');
   await check('account opened');

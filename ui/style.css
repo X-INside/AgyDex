@@ -299,12 +299,12 @@ textarea{display:block;resize:vertical;font-size:13px;line-height:1.6}
 #releaseLink:hover{color:var(--accent)}
 #releaseLink svg{width:13px;height:13px}
 #releaseUrl{display:block;margin-top:10px;user-select:all;overflow-wrap:anywhere}
-#checkUpdate,#installUpdate{height:34px;gap:7px;font-size:13px}
+#checkUpdate,#installUpdate,#retryDashboard{height:34px;gap:7px;font-size:13px}
 #checkUpdate{color:var(--accent);border-color:color-mix(in srgb,var(--accent) 34%,var(--line));font-weight:600;padding-inline:13px}
 #checkUpdate:enabled:hover{background:var(--mint)}
 #checkUpdate[disabled] svg{animation:spin 1.1s linear infinite}
 #updateResult{display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px 16px;background:var(--mint);border-radius:8px;padding:12px 14px;margin-top:14px;color:var(--accent)}
-#updateResult[data-state=error]{background:var(--warning);color:var(--warn)}
+#updateResult:is([data-state=error],[data-state=retry]){background:var(--warning);color:var(--warn)}
 #updateResult[data-state=busy]{background:var(--subtle);color:var(--ink)}
 #updateResult div{flex:1 1 290px;overflow-wrap:anywhere}
 #updateMessage{font-size:12px;color:var(--soft);margin-top:2px}
@@ -400,7 +400,7 @@ textarea{display:block;resize:vertical;font-size:13px;line-height:1.6}
 }
 @media(max-width:510px){
   .updateHeader{grid-template-columns:auto 1fr;gap:12px}
-  #checkUpdate,#installUpdate{grid-column:1/-1;width:100%}
+  #checkUpdate,#installUpdate,#retryDashboard{grid-column:1/-1;width:100%}
   #settings,.preferences{gap:12px}
   .reminders select{min-width:92px}
   .tools{gap:4px}

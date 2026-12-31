@@ -24,10 +24,11 @@ function editor(settings) {
 export function dashboard(server,updateTool) {
   const usage=createHistoryReader();
   const resource={mimeType:RESOURCE_MIME_TYPE,_meta:{ui:{prefersBorder:false}}};
-  registerAppResource(server,'AgyDex',uri,resource,async()=>{
-    const dir=typeof __dirname==='string'?__dirname:path.resolve('dist');
-    return {contents:[{...resource,uri,text:fs.readFileSync(path.join(dir,'app.html'),'utf8')}]};
-  });
+  // Capture the verified runtime's own UI. Some embedded hosts only expose
+  // tools/call, so the existing panel can also request it through app-only metadata.
+  const dir=typeof __dirname==='string'?__dirname:path.resolve('dist');
+  const html=fs.readFileSync(path.join(dir,'app.html'),'utf8');
+  registerAppResource(server,'AgyDex',uri,resource,async()=>({contents:[{...resource,uri,text:html}]}));
   registerAppTool(server,dashboardTools.open,{
     title:'AgyDex',description:'Open the AgyDex usage dashboard and policy view. No model call.',
     inputSchema:{},annotations,
@@ -70,9 +71,10 @@ export function dashboard(server,updateTool) {
   });
   registerAppTool(server,dashboardTools.stats,{
     title:'AgyDex usage',description:'Read-only data for the AgyDex dashboard.',
-    inputSchema:z.object({view:z.enum(['history','activity','timeline','account','policy','projects','settings']),since:z.string().optional(),callId:z.string().uuid().optional()}).strict(),
+    inputSchema:z.object({view:z.enum(['history','activity','timeline','account','policy','projects','settings','dashboard']),since:z.string().optional(),callId:z.string().uuid().optional()}).strict(),
     _meta:{ui:{visibility:['app']}},annotations:{...annotations,openWorldHint:true},
   },async({view,since,callId})=>{
+    if(view==='dashboard') return {...result({version:metadata.version,...editor(readSettings())}),_meta:{dashboardHtml:html}};
     if(view==='timeline') return result(callId?usage({callId}):{timeline:null});
     if(view==='history') {
       const snapshot=usage({since,force:!since});

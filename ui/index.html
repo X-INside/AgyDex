@@ -1,6 +1,6 @@
 <!doctype html>
-<html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>AgyDex</title><style>/*css*/</style></head>
-<body>
+<html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>AgyDex</title><style id="dashboardStyle">/*css*/</style></head>
+<body><div id="dashboard">
 <svg class="symbols" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
   <symbol id="overview" viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="10" rx="1.5"/><rect x="14" y="3" width="7" height="6" rx="1.5"/><rect x="3" y="17" width="7" height="4" rx="1.5"/><rect x="14" y="13" width="7" height="8" rx="1.5"/></symbol>
   <symbol id="history" viewBox="0 0 24 24"><path d="M3 10a9 9 0 1 1 1 7M3 4v6h6M12 7v5l3 2"/></symbol>
@@ -105,6 +105,7 @@
       <p id="updateMessage"></p>
     </div>
     <button class="primary" id="installUpdate" hidden><svg aria-hidden="true"><use href="#download"/></svg>确认热更新</button>
+    <button id="retryDashboard" hidden>重新加载界面</button>
   </div>
   <small id="releaseUrl" hidden></small>
 </article>
@@ -188,4 +189,4 @@
 <div class="row"><button type="button" id="aliasCancel">取消</button><button type="submit" id="aliasSave">保存别名</button></div>
 </form>
 </dialog>
-<script>/*app*/</script></body></html>
+<script>/*app*/</script></div></body></html>

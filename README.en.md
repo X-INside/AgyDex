@@ -71,6 +71,8 @@ Preserve preferences, project permissions and history. Do not enable projects, r
 
 In AgyDex, open **插件设置 → 检查更新** (Plugin settings → Check for updates). If an update is available, select **确认热更新** (Confirm update). In narrow windows, open 更多 (More) first. Running tasks continue on their current version. New tasks use the updated version.
 
+Panels running v1.0.2026123120 or later automatically load the new interface after a successful update. Your current tab and unsaved settings stay in place. If loading fails, select 重新加载界面 (Reload interface) to try again without reinstalling. When updating from an older panel for the first time, close and open it once to load this feature.
+
 **Delegation instructions** · In the standard installation directory, `delegate-codex/SKILL.md` follows the active version once the queue is idle. Local edits are preserved. On first install or upgrade from an older version, sync starts when the new MCP service loads. If a conversation has cached the old instructions, open a new conversation. No reinstall is needed.
 
 If the updater reports an **incompatible launcher**, let active and queued tasks finish, then exit Antigravity and agy. Back up `plugins/agydex/` outside `plugins/` and follow the [first installation](#first-installation) instructions to extract the full package. Keep the separate configuration file `~/.gemini/config/agydex.json` and data directory `~/.gemini/config/agydex/`. AgyDex does not import data from other paths.

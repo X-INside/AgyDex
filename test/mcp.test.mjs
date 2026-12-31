@@ -45,6 +45,11 @@ test('built plugin negotiates stdio, advertises tools and rejects extra flags, w
     assert.ok(contents[0].text.includes('<h1>AgyDex</h1>'));
     assert.equal(contents[0].mimeType,'text/html;profile=mcp-app');
     assert.ok(contents[0].text.includes('<h3>账号每周额度</h3>'));
+    const panel=await client.callTool({name:'agydex_stats',arguments:{view:'dashboard'}});
+    assert.equal(panel.structuredContent.version,metadata.version);
+    assert.equal(panel._meta.dashboardHtml,contents[0].text);
+    assert.ok(!JSON.stringify(panel.structuredContent).includes('<!doctype html>'));
+    assert.ok((await client.callTool({name:'agydex_stats',arguments:{view:'dashboard',url:'https://example.com'}})).isError);
     const open=await client.callTool({name:'open_agydex',arguments:{}});
     assert.equal(metadata.displayName,'AgyDex');
     assert.deepEqual(open.structuredContent,{version:metadata.version});
