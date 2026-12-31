@@ -663,7 +663,7 @@ async function readProjects(error='') {
   } catch {if(seq===projectRequest) feedback('无法读取本地项目，请刷新重试。',true);}
 }
 let saved,defaults,models,busy=false;
-const sections={settings:['description','command','followTheme','theme','idleMinutes','longMinutes'],policy:['model','effortMode','identityMode','threadMode','maxConcurrent']};
+const sections={settings:['description','promptPrefix','prefixMode','command','followTheme','theme','idleMinutes','longMinutes'],policy:['model','effortMode','identityMode','threadMode','maxConcurrent']};
 $('maxConcurrent').replaceChildren(...Array.from({length:16},(_,i)=>new Option((i+1)+' 项'+(i===2?'（默认）':''),i+1)));
 const valueOf=id=>{
   if(id==='followTheme')return $(id).checked;
@@ -684,6 +684,16 @@ function reflect() {
     else $(id).disabled=busy||!saved;
   }
   $('resetDescription').disabled=busy||!saved||$('description').value===defaults.description;
+  const prefix=$('promptPrefix').value,frequency=$('prefixMode').value;
+  $('resetPromptPrefix').disabled=busy||!saved||(prefix===defaults.promptPrefix&&frequency===defaults.prefixMode);
+  $('prefixMode').disabled=busy||!saved||!prefix.trim();
+  const rawInput=/(?:^|\s)(?:--json|-o|--output-last-message|--output-schema)(?:=|\s|$)/.test($('command').value);
+  const missingMarker=!prefix.includes('[AGYDEX_BLOCKED]');
+  $('prefixNotice').dataset.warning=String(!!prefix.trim()&&(rawInput||missingMarker));
+  put('prefixNotice',!prefix.trim()?'已关闭前缀。已有线程仍保留历史消息。':
+    rawInput?'当前命令使用自定义输出，任务正文将原样发送，不附加前缀。':
+    missingMarker?'前缀未包含 [AGYDEX_BLOCKED]，Codex 可能不会主动标记任务受阻。':
+    frequency==='always'?'每次都会发送完整前缀，增加输入 Token。':'保存后，已有线程在下次委派时收到修改后的前缀，之后不再重复。');
   $('resetCommand').disabled=busy||!saved||$('command').value===defaults.command;
   $('discard').disabled=$('save').disabled=busy||!dirty('settings');
   $('discardPolicy').disabled=$('savePolicy').disabled=busy||!dirty('policy');
@@ -718,6 +728,8 @@ function fillSettings(data,section) {
   models=data.models;
   if(!keepEditor||!descriptionEdited) $('description').value=saved.description;
   if(!keepEditor) {
+    $('promptPrefix').value=saved.promptPrefix;
+    $('prefixMode').value=saved.prefixMode;
     $('command').value=saved.command;
     $(saved.followTheme?'followTheme':saved.theme==='dark'?'themeDark':'themeLight').checked=true;
     $('idleMinutes').value=saved.idleMinutes;
@@ -761,15 +773,16 @@ function changed(section) {
   reflect();
   notice(section,dirty(section)?'有未保存的更改。':'');
 }
-for(const field of ['description','command']) {
+for(const field of ['description','promptPrefix','command']) {
   $(field).oninput=()=>changed('settings');
   $('reset'+field[0].toUpperCase()+field.slice(1)).onclick=()=>{
     $(field).value=defaults[field];
+    if(field==='promptPrefix') $('prefixMode').value=defaults.prefixMode;
     changed('settings');
     $(field).focus();
   };
 }
-for(const id of ['followTheme','themeDark','themeLight','idleMinutes','longMinutes']) $(id).onchange=()=>changed('settings');
+for(const id of ['prefixMode','followTheme','themeDark','themeLight','idleMinutes','longMinutes']) $(id).onchange=()=>changed('settings');
 $('model').onchange=()=>{effortOptions($('effortMode').value);changed('policy');};
 $('effortMode').onchange=$('identityMode').onchange=$('threadMode').onchange=$('maxConcurrent').onchange=()=>changed('policy');
 $('discard').onclick=()=>loadSettings('settings');

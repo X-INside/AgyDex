@@ -1,6 +1,7 @@
 import fs from 'node:fs';
 import {randomUUID} from 'node:crypto';
-import {brief} from '../src/delegation.mjs';
+import {defaultPromptPrefix,formatPrefix} from '../src/delegation.mjs';
+const brief=formatPrefix(defaultPromptPrefix);
 let prompt='';
 process.stdin.setEncoding('utf8');
 for await (const chunk of process.stdin) prompt+=chunk;

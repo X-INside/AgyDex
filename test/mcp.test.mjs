@@ -86,6 +86,11 @@ test('built plugin negotiates stdio, advertises tools and rejects extra flags, w
     assert.equal(settings.idleMinutes,3);
     assert.equal(settings.longMinutes,15);
     assert.equal(settings.maxConcurrent,3);
+    assert.equal(settings.prefixMode,'thread');
+    assert.match(settings.promptPrefix,/\[AGYDEX_BLOCKED\]/);
+    assert.equal(settings.promptPrefix,defaults.promptPrefix);
+    assert.match((await save({...settings,promptPrefix:'bad\0input'})).error,/空字符/);
+    assert.ok((await client.callTool({name:'agydex_settings',arguments:{...settings,prefixMode:'invalid'}})).isError);
     for(const maxConcurrent of [0,1.5,17,'3']) {
       assert.ok((await client.callTool({name:'agydex_settings',arguments:{...settings,maxConcurrent}})).isError);
     }
@@ -116,7 +121,13 @@ test('built plugin negotiates stdio, advertises tools and rejects extra flags, w
     assert.equal(restored.settings.model,defaults.model);
     const refreshed=(await client.listTools()).tools.find(t=>t.name==='codex_exec');
     assert.deepEqual(refreshed.inputSchema,tool.inputSchema);
-    const next=await save({...restored.settings,description:'任务交给 Codex',command:settings.command+' --color never'});
+    const promptPrefix='自定义前缀，仅供子任务读取';
+    const edited=await save({...restored.settings,description:'任务交给 Codex',command:settings.command+' --color never',promptPrefix,prefixMode:'always'});
+    const {revision,description,command}=edited.settings;
+    const next=await save({revision,description,command,identityMode:'strict'});
+    assert.equal(next.settings.promptPrefix,promptPrefix);
+    assert.equal(next.settings.prefixMode,'always');
+    assert.ok(!JSON.stringify(await client.listTools()).includes(promptPrefix));
     assert.equal((await client.listTools()).tools.find(t=>t.name==='codex_exec').description,'任务交给 Codex');
     assert.deepEqual((await fetchSettings()).settings,next.settings);
     assert.match((await save(settings)).error,/重新读取/);

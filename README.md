@@ -138,7 +138,7 @@ AgyDex 仅在你检查更新时访问 [GitHub Releases](https://github.com/X-INs
 }
 ```
 
-插件通过 UTF-8 标准输入传递 `prompt`，不转发整段 Antigravity 对话。默认每个 Codex 线程首次接收任务时，在原文前发送一条[简短委派规则](src/delegation.mjs)。续接时仅在规则缺失或变更后补发。临时会话每次单独发送。真实委派使用本机登录的 Codex 账号，会消耗模型额度。
+插件通过 UTF-8 标准输入传递 `prompt`，不转发整段 Antigravity 对话。默认每个 Codex 线程首次接收任务时，在原文前附上[提示词前缀](src/delegation.mjs)。续接时仅在前缀缺失或变更后补发。临时会话每次单独发送。真实委派使用本机登录的 Codex 账号，会消耗模型额度。
 
 ## 并行委派与回执
 
@@ -189,7 +189,7 @@ node dist/server.cjs receipts $conversationId --follow
 
 每条通知输出一行 JSON，包含 `task`、`step`、`at` 和 `result`。跟随模式先回放已有通知，再按任务编号去重，按 Ctrl+C 结束。只有显式执行此命令才读取指定会话的本机通知日志。此功能按 agy 1.6.5 的记录格式解析，日志缺失、截断或格式变化可能影响结果。输出可能包含敏感回复。
 
-**任务受阻** · Codex 自行安排资源。遇到无法安全继续的异常时，结束本轮并报告原因、进度和待决策项。资源受限时附可用情况。若最终回复首行单写 `[AGYDEX_BLOCKED]`，随后有报告正文，AgyDex 在本轮完成且 CLI 正常退出后回传 `blocked`。主会话决定下一步，可用原 `callId` 续接。插件不自动重试，也不强制终止无响应的命令。
+**任务受阻** · 默认前缀请 Codex 根据任务需求、实际负载和共享限制评估能否安全并行。遇到无法安全继续的异常时，结束本轮并报告原因、进度和待决策项。资源受限时附可用情况。若最终回复首行单写 `[AGYDEX_BLOCKED]`，随后有报告正文，AgyDex 在本轮完成且 CLI 正常退出后回传 `blocked`。主会话决定下一步，可用原 `callId` 续接。插件不自动重试，也不强制终止无响应的命令。
 
 **任务状态** · 其他正常结束的任务显示「已完成」。提前回传回复时显示「已回传」，此时 `cliExited` 为 `false`，状态为 `returned`。展开任务卡片或调用记录可查看命令统计和已记录的退出码。中间命令非零退出或缺少退出码不影响任务状态，历史记录也按此规则显示。
 
@@ -234,7 +234,7 @@ codex exec --model {model} --effort {effort} --no-read-memories --disable apps -
 | 调用记录 | 按项目、主会话、日期和状态筛选。展开调用查看模型、耗时、Token 和实际档位。 |
 | 项目权限 | 按 Antigravity 本地项目开启或关闭委派。 |
 | 运行策略 | 查看 CLI 版本、路径和登录状态，选择模型、推理强度、档位识别和上下文复用方式。 |
-| 插件设置 | 检查并安装 GitHub 正式版。预览主题、调整提醒、编辑工具描述和命令模板，点击「保存设置」保留更改。 |
+| 插件设置 | 检查并安装 GitHub 正式版。预览主题、调整提醒、编辑工具描述、Codex CLI 提示词前缀和命令模板，点击「保存设置」保留更改。 |
 
 「运行环境」显示实际调用的 CLI 版本。展开「CLI 路径」可查看查找来源和完整路径。一般无需配置。安装了多个版本时，可在 `~/.gemini/config/agydex.json` 中将 `codexPath` 设为目标可执行文件的绝对路径。固定的 MCP 工具名 `codex_exec` 用于 Antigravity 后台委派。
 
@@ -252,7 +252,13 @@ codex exec --model {model} --effort {effort} --no-read-memories --disable apps -
 
 面板从本机 Antigravity 桌面端和 CLI 索引匹配标题。没有正式标题或别名时，沿用 `agy conversations list` 的显示方式，从匹配会话的预览开头取最多 60 个字符作为显示名，其中可能包含首条消息的片段。标题生成或更名后会自动更新。没有可用名称时显示「未命名会话」，无法确认来源时显示「未识别会话」。
 
-工具描述帮助主会话模型判断何时委派，不会附加到传给 Codex CLI 的提示词中。[命令编辑器](src/settings.mjs)接受一条 `codex exec` 命令，必须保留 `--model {model}` 和 `--effort {effort}` 各一次。参数直接传给程序，不经过 Shell。保存后，下一次任务使用新命令。
+**工具描述** 供 Antigravity 判断何时委派，不会附加到传给 Codex CLI 的提示词中。
+
+**Codex CLI 提示词前缀** 在「插件设置 → 调用工具」中编辑，对所有项目生效。保存后，每个线程在下次启动任务时收到新内容，运行中的任务不受影响。默认只在首次或内容变化时发送一次，也可选择「每次委派」。并行线程分别记录。前缀与正文之间隔一空行，不替换变量。请勿写入密钥。
+
+留空并保存可关闭前缀，已有线程仍保留历史消息。点击「恢复默认」可同时还原前缀和发送频率，保存后生效。自定义内容和关闭状态在升级时保留。需要自动识别受阻任务时，请保留关于 `[AGYDEX_BLOCKED]` 的答复要求。
+
+**[调用命令](src/settings.mjs)** 接受一条 `codex exec` 命令，必须保留 `--model {model}` 和 `--effort {effort}` 各一次。参数直接传给程序，不经过 Shell。保存后，下一次任务使用新命令。
 
 首页按数量显示原值、万或亿。点击「插件用量」旁的信息按钮查看精确值和计入次数，选择柱形查看对应时段的数值。输入已包含缓存部分，总量按输入加输出计算。只有总数的旧记录仍计入合计，缺少的明细显示为「—」。右上角账号额度优先显示每周剩余量，涵盖所有客户端。点击可查看重置时间和刷新额度。
 
@@ -297,7 +303,7 @@ npm.cmd test
 
 运行 `npm.cmd run package` 在 `release/v1.0.YYYYMMDDHH/` 生成 `AgyDex-Install.zip` 和 `AgyDex-Install.zip.sha256`。安装和热更新共用这两个文件。发布正式版时保持文件名不变，版本号须高于上一版。使用 `npm.cmd run build` 可保留当前版本号。测试使用临时项目和模拟 CLI。
 
-修改主会话的委派规范请编辑 [src/delegate-codex/SKILL.md](src/delegate-codex/SKILL.md)。构建时正文随服务端打包并校验。[同步逻辑](src/skill.mjs)只读取已启用版本的正文，不在每次调用中重复发送。Codex 端的规则和默认工具描述分别维护在 [delegation.mjs](src/delegation.mjs) 和 [settings.mjs](src/settings.mjs)。
+修改主会话的委派规范请编辑 [src/delegate-codex/SKILL.md](src/delegate-codex/SKILL.md)。构建时正文随服务端打包并校验。[同步逻辑](src/skill.mjs)只读取已启用版本的正文，不在每次调用中重复发送。Codex 端的默认提示词前缀和默认工具描述分别维护在 [delegation.mjs](src/delegation.mjs) 和 [settings.mjs](src/settings.mjs)。
 
 安装包中的 `skills/delegate-codex/SKILL.md` 是旧更新器校验的初始副本。保留其内容及固定入口、钩子、MCP 配置，发布前用上一版正式安装包验证热更新和回滚。
 

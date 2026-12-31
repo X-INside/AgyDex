@@ -3,7 +3,8 @@
 import fs from 'node:fs';
 import {randomUUID} from 'node:crypto';
 import {setTimeout as sleep} from 'node:timers/promises';
-import {brief} from '../src/delegation.mjs';
+import {defaultPromptPrefix,formatPrefix} from '../src/delegation.mjs';
+const brief=formatPrefix(defaultPromptPrefix);
 
 let input='';
 for await(const s of process.stdin.setEncoding('utf8')) input+=s;

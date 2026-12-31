@@ -14,7 +14,7 @@ import { reserveSlot } from './scheduler.mjs';
 import { applyScope } from './resources.mjs';
 import { cliHealth } from './progress.mjs';
 import {threadRequest,openThread,threadArgs} from './threads.mjs';
-import {brief,isBlocked} from './delegation.mjs';
+import {formatPrefix,isBlocked} from './delegation.mjs';
 
 const windows = process.platform === 'win32';
 const active = new Set();
@@ -53,12 +53,15 @@ export function cancelAll() {
   for (const controller of active) controller.abort(Error('Antigravity connection closed.'));
 }
 
-function eventError(event,prompt) {
+function eventError(event,prompt,prefix) {
   const msg=event.error?.message??event.message??event.error;
   if(typeof msg!=='string') return '';
   const first=msg.trim().split(/[\r\n]/,1)[0];
-  const text=prompt.trim().split(/[\r\n]/,1)[0];
-  const cleaned=text?first.replaceAll(text,'[redacted]'):first;
+  let cleaned=first;
+  for(const value of [prefix,prompt]) {
+    const text=value.trim().split(/[\r\n]/,1)[0];
+    if(text) cleaned=cleaned.replaceAll(text,'[redacted]');
+  }
   return redact(cleaned).replace(/["']?(?:prompt|command|input|output)["']?\s*[:=].*$/i,'[redacted]')
     .replace(/[\x00-\x1f\x7f]/g,' ').slice(0,900);
 }
@@ -125,7 +128,7 @@ export async function runTask({cli,project,prompt,effort,context,model,signal,li
       if(recovered) routing.route='recovered';
       combined.throwIfAborted();
       return execute({cli,project,prompt,selection,args,routing,start,context,signal:combined,slot,dispose,
-        recover:()=>launch(true),idleMinutes:settings.idleMinutes,live:{...live,callId:id,queuedAt:slot.queuedAt}},dir);
+        recover:()=>launch(true),settings,live:{...live,callId:id,queuedAt:slot.queuedAt}},dir);
     };
     return await launch();
   } catch(error) {
@@ -135,13 +138,14 @@ export async function runTask({cli,project,prompt,effort,context,model,signal,li
   }
 }
 
-function execute({cli,project,prompt,selection,args,routing,start,recover,context,signal,live,slot,dispose,idleMinutes},dir) {
+function execute({cli,project,prompt,selection,args,routing,start,recover,context,signal,live,slot,dispose,settings},dir) {
   // Ask Codex for a JSONL event stream so input and output tokens are reported separately.
   // A custom command that already sets --json or -o keeps the plain stdout behaviour.
   const structured=!args.some(a=>a==='--json'||a==='-o'||a==='--output-last-message'||a.startsWith('--output-last-message='));
   const managed=structured&&routing.route!=='custom'&&!args.some(a=>/^--output-schema(?:=|$)/.test(a));
+  const brief=formatPrefix(settings.promptPrefix);
   const briefId=managed&&prompt.trim()?digest(brief):undefined;
-  const prefix=briefId&&routing.prior?.brief!==briefId?brief:'';
+  const prefix=briefId&&(settings.prefixMode==='always'||routing.prior?.brief!==briefId)?brief:'';
   // A host may tear down the MCP process immediately after an early reply.
   // Do not leave a still-open last-message file behind in that case.
   if(structured) args.push('--json');
@@ -149,7 +153,7 @@ function execute({cli,project,prompt,selection,args,routing,start,recover,contex
   return new Promise((resolve,reject)=>{
     const child=spawn(cli.bin,threadArgs(args,routing),{cwd:project.root,env:execEnv(),stdio:['pipe','pipe','pipe'],
       shell:false,windowsHide:true,detached:!windows});
-    live?.monitor?.(()=>cliHealth(child),idleMinutes);
+    live?.monitor?.(()=>cliHealth(child),settings.idleMinutes);
     const usage=meter(dir,project.root,'exec',selection,start,context?.session,json,context?.caller,context?.hookAt,live,{...routing,brief:briefId});
     const log=diagnostics(usage);
     let answer='',stopped='',failure='',lines='',message='',cause='',turnFailed=false;
@@ -174,7 +178,7 @@ function execute({cli,project,prompt,selection,args,routing,start,recover,contex
         blocked=false;
       }
       if(e?.type==='turn.failed'||e?.type==='error') {
-        if(!turnFailed||e.type==='turn.failed'||!cause) cause=eventError(e,prompt)||cause;
+        if(!turnFailed||e.type==='turn.failed'||!cause) cause=eventError(e,prompt,prefix)||cause;
         turnFailed=true;
         canReply=false;
       }
@@ -224,7 +228,7 @@ function execute({cli,project,prompt,selection,args,routing,start,recover,contex
         try {resolve(recover());return;}
         catch(e) {usage.finish('failed');reject(e);return;}
       }
-      const detail=missing?'Codex 本地线程已失效，未重新执行。':eventError({message:diagnostic},prompt);
+      const detail=missing?'Codex 本地线程已失效，未重新执行。':eventError({message:diagnostic},prompt,prefix);
       if(structured&&damaged&&!finalMessage&&!cause&&!failure&&code===0) failure='Incomplete Codex JSON stream.';
       const ok=!stopped && !failure && !turnFailed && code===0;
       usage.finish(stopped?'cancelled':!ok?'failed':blocked?'blocked':'completed');

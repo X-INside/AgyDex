@@ -138,7 +138,7 @@ Clients without MCP Apps, including the agy CLI, continue to call `codex_exec` i
 }
 ```
 
-The plugin sends `prompt` over UTF-8 stdin without forwarding the full Antigravity chat. By default, a [short delegation rule](src/delegation.mjs) precedes the original text once per Codex thread. Resumed threads receive it only if missing or changed. Each ephemeral call starts fresh. Delegations use your Codex account and can consume quota.
+The plugin sends `prompt` over UTF-8 stdin without forwarding the full Antigravity chat. By default, an [editable prompt prefix](src/delegation.mjs) precedes the original text once per Codex thread. Resumed threads receive it only if missing or changed. Each ephemeral call starts fresh. Delegations use your Codex account and can consume quota.
 
 ## Parallel tasks and individual results
 
@@ -234,7 +234,7 @@ In 调用记录 (Call history), expand a conversation with 展开 and select 详
 | 调用记录 | Filter by project, conversation, date and status. Expand calls to inspect the model, duration, tokens and effort. |
 | 项目权限 | Enable or disable delegation for each local Antigravity project. |
 | 运行策略 | Check the CLI version, path and login status. Choose the model, reasoning effort and thread policy. |
-| 插件设置 | Check and install GitHub releases, preview themes, adjust reminders and edit the tool description and command template. Click 保存设置 to save preferences. |
+| 插件设置 | Check and install GitHub releases, preview themes, adjust reminders and edit the tool description, Codex CLI prompt prefix and command template. Click 保存设置 to save preferences. |
 
 运行环境 shows the detected CLI version. Expand CLI 路径 to see how AgyDex located the CLI and its full path. Automatic detection works for most installations. To choose among multiple installations, set `codexPath` in `~/.gemini/config/agydex.json` to the absolute path of the executable. Antigravity uses the fixed MCP tool name `codex_exec` for background delegations.
 
@@ -252,7 +252,13 @@ In narrow windows, open 更多 to reach permissions, settings and policy. Each t
 
 The dashboard checks both local Antigravity indices. Without a title or alias, it follows the display convention of `agy conversations list` and uses up to 60 characters from the matching preview. This may include part of the opening message. Names update when the host sets or changes the title. Untitled and unidentified conversations have separate labels.
 
-The tool description helps the main model decide when to delegate. AgyDex never adds it to the prompt sent to Codex CLI. The [command editor](src/settings.mjs) takes one `codex exec` command with exactly one `--model {model}` and one `--effort {effort}`. Arguments are passed directly without a shell. Changes apply to subsequent calls.
+**Tool description** helps Antigravity decide when to delegate. AgyDex never adds it to the prompt sent to Codex CLI.
+
+**Codex CLI prompt prefix** applies to all projects. Edit it under 插件设置 → 调用工具 → Codex CLI 提示词前缀. Each thread, including parallel threads, receives the prefix on first use and again on its next task after a change. Running tasks are unaffected. Select 每次委派 to send it on every call. AgyDex separates the prefix from the task with a blank line and performs no variable substitution. Keep secrets out of the prefix.
+
+Save an empty prefix to turn it off. Existing threads keep their history. 恢复默认 resets the text and frequency when saved. Updates preserve custom text and the disabled state. The default asks Codex to consider task requirements, actual load and sharing restrictions before deciding whether work can run concurrently. Keep the `[AGYDEX_BLOCKED]` instruction if you want Codex to flag blocked tasks.
+
+The [command editor](src/settings.mjs) takes one `codex exec` command with exactly one `--model {model}` and one `--effort {effort}`. Arguments are passed directly without a shell. Changes apply to subsequent calls.
 
 The overview uses exact counts for small values and scales larger ones by 10,000 (万) or 100 million (亿). Click the info button for exact totals and coverage, or select a bar for its interval. Input includes cached tokens. Total equals input plus output. Older records with only a total still count toward the sum. A dash means the breakdown is unavailable. Account quota covers all clients and prioritizes the weekly window. Click the top-right indicator to check the reset time or refresh the quota.
 

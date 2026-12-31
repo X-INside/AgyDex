@@ -251,6 +251,10 @@ code,#command{font-family:var(--mono)}
 code{color:var(--accent)}
 textarea{display:block;resize:vertical;font-size:13px;line-height:1.6}
 #description{margin-bottom:19px;min-height:128px}
+#promptPrefix{min-height:128px}
+.prefixOptions{margin-top:10px}
+.editor #prefixNotice{margin-bottom:19px;overflow-wrap:anywhere}
+#prefixNotice[data-warning=true]{color:var(--warn)}
 #command{min-height:85px;overflow-wrap:anywhere}
 .hints,.editorFoot{color:var(--soft);font-size:12px;gap:12px;overflow-wrap:anywhere}
 .hints{display:flex;flex-wrap:wrap;gap:5px 20px;margin-top:10px}
@@ -429,6 +433,7 @@ textarea{display:block;resize:vertical;font-size:13px;line-height:1.6}
   #menu{gap:1px}
   #refresh{width:24px}
   #description{min-height:240px}
+  #promptPrefix{min-height:206px}
   #command{min-height:120px}
   #pagination{gap:5px}
   #pagination button{padding-inline:7px}

@@ -3,6 +3,7 @@ import path from 'node:path';
 import {randomUUID} from 'node:crypto';
 import {digest,policyDir} from './effort.mjs';
 import {preferences,validateChoice} from './options.mjs';
+import {defaultPromptPrefix} from './delegation.mjs';
 import {tryLock} from './lock.mjs';
 
 function effortDescription({effortMode,identityMode}) {
@@ -38,7 +39,7 @@ export function defaultDescription(options) {
 const oldCommand='codex exec --model {model} --effort {effort} --no-read-memories --disable apps --disable plugins --ephemeral --skip-git-repo-check';
 const base=preferences.parse({});
 export const defaults=Object.freeze({
-  ...base,description:defaultDescription(base),
+  ...base,description:defaultDescription(base),promptPrefix:defaultPromptPrefix,
   command:oldCommand.replace(' --ephemeral','')
 });
 
@@ -87,6 +88,8 @@ function validate(input) {
   if(typeof description!=='string' || !description.trim() || description.includes('\0')) throw Error('工具描述不能为空。');
   parseCommand(command);
   const options=preferences.parse(input);
+  options.promptPrefix=(options.promptPrefix??defaultPromptPrefix).replace(/\r\n?/g,'\n');
+  if(options.promptPrefix.includes('\0')) throw Error('提示词前缀不能包含空字符。');
   const normalized=description.replaceAll('\r\n','\n');
   const strict={...options,identityMode:'strict'};
   const templates=[originalDescription,oldDescription,previousDescription,defaultDescription];
@@ -122,6 +125,8 @@ export function saveSettings(input,dir=policyDir) {
     const value=validate({...previous,...input});
     validateChoice(value,previous);
     if(value.description===defaultDescription(previous)) value.description=defaultDescription(value);
+    // An untouched default follows future updates. An explicit empty string stays off.
+    if(value.promptPrefix===defaultPromptPrefix) delete value.promptPrefix;
     fs.writeFileSync(tmp,JSON.stringify(value,null,2)+'\n',{flag:'wx',mode:0o600,flush:true});
     fs.renameSync(tmp,file);
     return readSettings(dir);

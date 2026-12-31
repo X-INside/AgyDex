@@ -81,15 +81,50 @@ test('UTF-8 task text stays literal and each reused thread gets the current brie
   for(const continuation of ['ephemeral','fresh']) assert.equal((await run({continuation})).briefed,true);
 });
 
+test('editable prefixes reach stdin once per thread, on edits, or on every call without changing lanes',async t=>{
+  const {run,dir}=setup(t);
+  const edit=values=>saveSettings({revision:readSettings(dir).revision,...values},dir);
+  const prompt='  任务 ∑α\r\n保留格式\n';
+  const first=await run({prompt});
+  const rule='先看实际负载。\n{model} "$env:PATH" | & 🧪';
+  edit({promptPrefix:rule.replace('\n','\r\n')+'\r\n'});
+  const changed=await run({prompt,continuation:first.callId});
+  assert.equal(changed.thread,first.thread);
+  assert.equal(changed.prompt,rule+'\n\n'+prompt);
+  assert.ok(!changed.args.join(' ').includes('实际负载'));
+  assert.equal((await run({prompt})).prompt,prompt);
+  for(const continuation of ['ephemeral','fresh']) {
+    assert.equal((await run({prompt,continuation})).prompt,rule+'\n\n'+prompt);
+  }
+  edit({prefixMode:'always'});
+  for(let i=0;i<2;i++) assert.equal((await run({prompt})).prompt,rule+'\n\n'+prompt);
+  edit({promptPrefix:''});
+  assert.equal(readSettings(dir).promptPrefix,'');
+  assert.equal((await run({prompt})).prompt,prompt);
+  edit({promptPrefix:rule,prefixMode:'thread'});
+  assert.equal((await run({prompt})).prompt,rule+'\n\n'+prompt);
+  assert.equal((await run({prompt})).prompt,prompt);
+  edit({promptPrefix:defaults.promptPrefix});
+  assert.ok(!Object.hasOwn(JSON.parse(fs.readFileSync(settingsFile(dir))),'promptPrefix'));
+  const restored=await run({prompt});
+  assert.equal(restored.route,'resume');
+  assert.equal(restored.briefed,true);
+  for(const folder of ['threads','usage']) for(const name of fs.readdirSync(path.join(dir,folder))) {
+    assert.doesNotMatch(fs.readFileSync(path.join(dir,folder,name),'utf8'),/实际负载|保留格式/);
+  }
+});
+
 test('custom output schemas preserve raw stdin and do not mark the thread as briefed',async t=>{
   const {run,dir}=setup(t);
-  saveSettings({...readSettings(dir),command:defaults.command+' --output-schema result.json'},dir);
+  saveSettings({...readSettings(dir),command:defaults.command+' --output-schema result.json',promptPrefix:'custom',prefixMode:'always'},dir);
   const custom=await run();
   assert.equal(custom.briefed,false);
-  saveSettings({...readSettings(dir),command:defaults.command},dir);
+  assert.equal(custom.prompt,'test private prompt');
+  saveSettings({...readSettings(dir),command:defaults.command,prefixMode:'thread'},dir);
   const normal=await run();
   assert.equal(normal.thread,custom.thread);
-  assert.equal(normal.briefed,true);
+  assert.equal(normal.prompt,'custom\n\ntest private prompt');
+  assert.equal((await run()).prompt,'test private prompt');
 });
 
 test('changing write declarations never changes the sandbox or forks the thread',async t=>{

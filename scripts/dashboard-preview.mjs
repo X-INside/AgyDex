@@ -3,12 +3,13 @@
 import fs from 'node:fs';
 import assert from 'node:assert/strict';
 import {pathToFileURL} from 'node:url';
+import {defaultPromptPrefix} from '../src/delegation.mjs';
 const {chromium}=await import(process.env.PLAYWRIGHT_MODULE?pathToFileURL(process.env.PLAYWRIGHT_MODULE):'playwright');
 const html=fs.readFileSync('dist/app.html','utf8');
 const output='dist/dashboard-preview';
 fs.mkdirSync(output,{recursive:true});
 
-function host(html) {
+function host({html,defaultPromptPrefix}) {
   const panel=document.querySelector('iframe');
   const now=Date.now(),minute=60000;
   const ago=d=>{const date=new Date(now);date.setDate(date.getDate()-d);return +date;};
@@ -41,7 +42,7 @@ function host(html) {
   rows[6].replyAt=null;
   const settings={description:'从当前项目调用 Codex CLI。\n核对工作区、模型和推理强度。',command:'codex exec --model {model} --effort {effort}',
     model:'gpt-6.3-astra',effortMode:'auto',identityMode:'session',threadMode:'pool',maxConcurrent:3,followTheme:true,theme:'light',
-    longMinutes:15,idleMinutes:3,revision:'0'};
+    promptPrefix:defaultPromptPrefix,prefixMode:'thread',longMinutes:15,idleMinutes:3,revision:'0'};
   const config={settings,defaults:{...settings},models:[{model:settings.model,levels:['xhigh','max']}]};
   const projects=['AgyDex','Checkout',long].map((name,i)=>({name,roots:['C:/Projects/'+name],id:i+'',enabled:!i,revision:'test'}));
   let quota={limits:[{left:92,minutes:10080,reset:now+604800000}],updated:now},queue=[];
@@ -95,7 +96,7 @@ try {
   page.on('pageerror',e=>errors.push(e.message));
   page.setDefaultTimeout(4500);
   await page.setContent('<style>body{margin:0}iframe{border:0;width:100%;height:100vh}</style><iframe></iframe>');
-  await page.evaluate(host,html);
+  await page.evaluate(host,{html,defaultPromptPrefix});
   const frame=page.frameLocator('iframe');
   const loc=sel=>frame.locator(sel);
   const click=sel=>loc(sel).first().click();
@@ -238,6 +239,19 @@ try {
   await click('#themeLight');
   await loc('html[data-theme=light]').waitFor();
   await choose('#idleMinutes','5');
+  assert.equal(await loc('#promptPrefix').inputValue(),defaultPromptPrefix);
+  await loc('#promptPrefix').fill('');
+  assert.ok(await loc('#prefixMode').isDisabled());
+  await loc('#promptPrefix').fill('用户自定义规则');
+  assert.match(await loc('#prefixNotice').innerText(),/AGYDEX_BLOCKED/);
+  await choose('#prefixMode','always');
+  await click('#resetPromptPrefix');
+  assert.equal(await loc('#promptPrefix').inputValue(),defaultPromptPrefix);
+  assert.equal(await loc('#prefixMode').inputValue(),'thread');
+  const custom='用户自定义规则\n'+defaultPromptPrefix;
+  await loc('#promptPrefix').fill(custom);
+  await choose('#prefixMode','always');
+  assert.match(await loc('#prefixNotice').innerText(),/Token/);
   assert.deepEqual(await page.evaluate(()=>window.fixture.updateCalls),[]);
   const current=(await loc('#updateVersion').innerText()).slice(1),latest='1.0.'+(Number(current.slice(4,8))+1)+'010109';
   const simulate=async value=>{
@@ -276,10 +290,19 @@ try {
   await click('#savePolicy');
   await go('settings');
   assert.equal(await loc('#idleMinutes').inputValue(),'5');
+  assert.equal(await loc('#promptPrefix').inputValue(),custom);
+  assert.equal(await loc('#prefixMode').inputValue(),'always');
+  assert.equal(await page.evaluate(()=>window.fixture.settings.promptPrefix),defaultPromptPrefix);
   await click('#save');
   await loc('#saveNotice').filter({hasText:'已保存'}).waitFor();
   assert.equal(await page.evaluate(()=>window.fixture.settings.maxConcurrent),5);
   assert.equal(await page.evaluate(()=>window.fixture.settings.threadMode),'ephemeral');
+  assert.equal(await page.evaluate(()=>window.fixture.settings.promptPrefix),custom);
+  assert.equal(await page.evaluate(()=>window.fixture.settings.prefixMode),'always');
+  await click('#resetPromptPrefix');
+  await click('#discard');
+  await loc('#save:disabled').waitFor();
+  assert.equal(await loc('#promptPrefix').inputValue(),custom);
   await go('usage');
   await click('#quota');
   await check('account opened');

@@ -130,10 +130,16 @@
 <article class="editor">
 <div class="between editorTitle"><div class="row"><h2><svg aria-hidden="true"><use href="#terminal"/></svg>调用工具</h2><code>codex_exec</code></div><span class="tag">所有项目</span></div>
 <div class="between"><label for="description">工具描述</label><button class="link" id="resetDescription" disabled>恢复默认</button></div>
-<small id="descHelp">Antigravity 模型根据这段描述决定何时委派。插件不会把它附加到 Codex 提示词中。</small>
-<textarea id="description" spellcheck="false" rows="9" aria-describedby="descHelp" disabled></textarea>
+<small id="descHelp">供 Antigravity 判断何时委派，不会发送给 Codex CLI。</small>
+<textarea id="description" spellcheck="false" rows="6" aria-describedby="descHelp" disabled></textarea>
+<div class="between"><label for="promptPrefix">Codex CLI 提示词前缀</label><button class="link" id="resetPromptPrefix" disabled>恢复默认</button></div>
+<small id="prefixHelp">放在任务正文前发给 Codex CLI。留空关闭。请勿填写密钥等敏感信息。</small>
+<textarea id="promptPrefix" spellcheck="false" rows="6" placeholder="不添加前缀" aria-describedby="prefixHelp prefixNotice" disabled></textarea>
+<div class="between prefixOptions"><label for="prefixMode">发送频率</label><select id="prefixMode" aria-describedby="prefixNotice" disabled>
+<option value="thread">每个线程首次及修改后</option><option value="always">每次委派</option></select></div>
+<small id="prefixNotice"></small>
 <div class="between"><label for="command">调用命令</label><button class="link" id="resetCommand" disabled>恢复默认</button></div>
-<small id="cmdHelp">保留 <code>--model {model}</code> 和 <code>--effort {effort}</code>。任务原文通过标准输入传递。</small>
+<small id="cmdHelp">保留 <code>--model {model}</code> 和 <code>--effort {effort}</code>。提示词通过标准输入传递。</small>
 <textarea id="command" spellcheck="false" rows="3" aria-describedby="cmdHelp" disabled></textarea>
 <div class="hints"><span><code>{model}</code> <span id="modelHint"></span></span><span><code>{effort}</code> <span id="effortHint"></span></span></div>
 </article>
