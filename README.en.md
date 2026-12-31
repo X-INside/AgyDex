@@ -295,6 +295,8 @@ npm.cmd test
 
 Run `npm.cmd run package` to generate `AgyDex-Install.zip` and `AgyDex-Install.zip.sha256` in `release/v1.0.YYYYMMDDHH/`. Fresh installs and hot updates use the same pair. Publish both files under their original names with a higher version number than the previous release. Use `npm.cmd run build` to keep the current version. Tests use temporary projects and a simulated CLI.
 
+Before publishing, test the upgrade and rollback from the previous public ZIP. Changes to the fixed launcher, hooks, MCP configuration or `SKILL.md` can break hot updates. Maintain the delegation rules in [delegation.mjs](src/delegation.mjs) and the default tool description in [settings.mjs](src/settings.mjs).
+
 **The optional live test consumes model quota and creates usage records.** After installation, run this from the source directory using a trusted, enabled project and an available Antigravity model. It uses `agy --no-server --print` with a process-local `--settings` grant for `mcp(agydex_agydex/codex_exec)`. Persistent permissions stay unchanged.
 
 ```powershell

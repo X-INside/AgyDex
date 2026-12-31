@@ -15,6 +15,15 @@ const current=describe(root).version,next='1.0.2099123109';
 const hash=data=>createHash('sha256').update(data).digest('hex');
 const url='https://api.github.com/repos/X-INside/AgyDex/releases/latest';
 
+// A test that packages today's checkout twice cannot detect a change to
+// the gateway, hooks or host skill since the last public distribution.
+test('the package can hot-update the published v1.0.2026123115 Windows gateway',{skip:process.platform!=='win32'},()=>{
+  const published='220ad50809a8f5a8cfd9c2b47832ff2092cf521e25ad80c4e521bd7cafbebb05';
+  const manifest=JSON.parse(fs.readFileSync(path.join(root,'dist/runtime.json'),'utf8'));
+  assert.equal(describe(root).abi,published,'Fixed plugin files changed. Verify an upgrade from the last public ZIP before releasing.');
+  assert.deepEqual(manifest,describe(root),'Rebuild the runtime before packaging.');
+});
+
 // A minimal deflated archive for portable tests without PowerShell or a
 // dependency on a previously packaged release.
 function archive(files){
