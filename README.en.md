@@ -287,7 +287,7 @@ npm.cmd run package
 npm.cmd test
 ```
 
-Run `npm.cmd run package` to generate release archives and SHA-256 checksums in `release/v1.0.YYYYMMDDHH/`. The packager verifies the pinned SHA-256 of any build dependency it downloads from GitHub. Use `npm.cmd run build` to keep the current version. Tests use temporary projects and a simulated CLI.
+Run `npm.cmd run package` to generate `AgyDex-Install.zip` and `AgyDex-Install.zip.sha256` in `release/v1.0.YYYYMMDDHH/`. Fresh installs and hot updates use the same pair. Publish both files under their original names with a higher version number than the previous release. Use `npm.cmd run build` to keep the current version. Tests use temporary projects and a simulated CLI.
 
 **The optional live test consumes model quota and creates usage records.** After installation, run this from the source directory using a trusted, enabled project and an available Antigravity model. It uses `agy --no-server --print` with a process-local `--settings` grant for `mcp(agydex_agydex/codex_exec)`. Persistent permissions stay unchanged.
 

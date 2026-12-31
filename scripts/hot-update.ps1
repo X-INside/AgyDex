@@ -4,16 +4,10 @@ param(
     [Parameter(Mandatory,Position=0,ParameterSetName='Apply')][string]$Zip,
     [Parameter(ParameterSetName='Apply')][string]$Checksum,
     [Parameter(Mandatory,ParameterSetName='Rollback')][switch]$Rollback,
-    [Parameter(Mandatory,ParameterSetName='RestoreLegacy')][switch]$RestoreLegacy,
     [Parameter(Mandatory,ParameterSetName='Status')][switch]$Status
 )
 $ErrorActionPreference='Stop'
 $entry=Join-Path (Split-Path -Parent $PSScriptRoot) 'dist/entry.cjs'
-if ($RestoreLegacy) {
-    & node (Join-Path (Split-Path -Parent $PSScriptRoot) 'dist/server.cjs') restore-legacy
-    if($LASTEXITCODE){throw 'Cannot restore the legacy AgyDex installation'}
-    return
-}
 if ($Status -or $Rollback) {
     $action=if($Status){'status'}else{'rollback'}
     & node $entry $action
@@ -28,7 +22,11 @@ $expected=$Matches[1]
 Add-Type -AssemblyName System.IO.Compression
 $stream=[IO.File]::OpenRead($zipFile)
 try {
-    if((Get-FileHash -InputStream $stream -Algorithm SHA256).Hash -ne $expected){throw 'AgyDex ZIP checksum mismatch'}
+    $sha = [Security.Cryptography.SHA256]::Create()
+    try {
+        $actual = [BitConverter]::ToString($sha.ComputeHash($stream)).Replace('-', '').ToLowerInvariant()
+    } finally { $sha.Dispose() }
+    if($actual -ne $expected){throw 'AgyDex ZIP checksum mismatch'}
     $stream.Position=0
     $archive=[IO.Compression.ZipArchive]::new($stream,[IO.Compression.ZipArchiveMode]::Read,$true)
     $dir=Join-Path ([IO.Path]::GetTempPath()) ('agydex-snapshot-'+[guid]::NewGuid().ToString('N'))

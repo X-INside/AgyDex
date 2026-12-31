@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import {execFileSync} from 'node:child_process';
 import {createHash,randomUUID} from 'node:crypto';
 import fs from 'node:fs';
 import os from 'node:os';
@@ -162,4 +163,34 @@ test('a verified update probes the new MCP backend before switching and retains 
   assert.deepEqual(await check(),{current:next,latest:next});
   await store.change(undefined,async()=>{});
   assert.equal(store.selected().current,store.base.id);
+});
+
+test('Windows packages one ZIP and checksum for both update paths',{skip:process.platform!=='win32'},async t=>{
+  const {home,publish,check,install,store}=fixture(t);
+  const source=path.join(home,'source');
+  build(source);
+  for(const file of ['assets','README.md','README.en.md','LICENSE','scripts/package.ps1','scripts/hot-update.ps1']){
+    fs.cpSync(path.join(root,file),path.join(source,file),{recursive:true});
+  }
+  fs.writeFileSync(path.join(source,'package.json'),JSON.stringify({name:'agydex',version:next}));
+  const ps=(script,...args)=>execFileSync('powershell.exe',['-NoProfile','-NonInteractive','-File',script,...args],
+    {cwd:home,windowsHide:true,encoding:'utf8',env:{...process.env,HOME:home,USERPROFILE:home}});
+  ps(path.join(source,'scripts/package.ps1'));
+  const output=path.join(source,'release','v'+next);
+  const name='AgyDex-Install.zip',file=path.join(output,name);
+  assert.deepEqual(fs.readdirSync(output).sort(),[name,name+'.sha256']);
+  const bytes=fs.readFileSync(file);
+  assert.equal(fs.readFileSync(file+'.sha256','utf8').trim(),hash(bytes)+'  '+name);
+  publish(bytes);
+  const offer=await check();
+  assert.deepEqual(await install(offer.ticket),{current:next,installed:true});
+  const installed=store.selected().current;
+  const update=(...args)=>JSON.parse(ps(path.join(root,'scripts/hot-update.ps1'),...args));
+  assert.equal(update('-Rollback').active.version,current);
+  const wrong=path.join(home,'wrong.sha256');
+  fs.writeFileSync(wrong,'0'.repeat(64)+'  '+name);
+  assert.throws(()=>update('-Zip',file,'-Checksum',wrong),/checksum mismatch/);
+  assert.equal(store.selected().current,store.base.id);
+  assert.equal(update('-Zip',file).active.id,installed);
+  assert.equal(update('-Status').previous.version,current);
 });

@@ -12,6 +12,7 @@ import {releases} from './releases.mjs';
 
 const repo='X-INside/AgyDex';
 const latest='https://api.github.com/repos/'+repo+'/releases/latest';
+const archiveName='AgyDex-Install.zip';
 const maxBytes=32*1024*1024;
 const cdn=new Set(['release-assets.githubusercontent.com','objects.githubusercontent.com']);
 const sha256=bytes=>createHash('sha256').update(bytes).digest('hex');
@@ -61,11 +62,11 @@ async function verifiedAsset(request,file,signal){
   return data;
 }
 
-export async function unpack(bytes,folder,signal,files=payload,prefix='agydex'){
+async function unpack(bytes,folder,signal){
   const zip=await fromBufferPromise(bytes,{strictFileNames:true,validateEntrySizes:true});
   try {
     requireValid(zip.entryCount<=256);
-    const allowed=new Map(files.map(name=>[prefix+'/'+name,name]));
+    const allowed=new Map(payload.map(name=>['agydex/'+name,name]));
     const seen=new Set();
     let size=0;
     for await(const entry of zip.eachEntry()){
@@ -78,13 +79,13 @@ export async function unpack(bytes,folder,signal,files=payload,prefix='agydex'){
       fs.mkdirSync(path.dirname(dest),{recursive:true,mode:0o700});
       await pipeline(await zip.openReadStreamPromise(entry),fs.createWriteStream(dest,{flags:'wx',mode:0o600}),{signal});
     }
-    requireValid(seen.size===files.length);
+    requireValid(seen.size===payload.length);
   } finally {zip.close();}
 }
 
 // Match the installed gateway's startup checks without replacing that
 // gateway (changing its bytes would itself require a full reinstall).
-export async function probe(root,candidate,signal){
+async function probe(root,candidate,signal){
   const client=new Client({name:'agydex-update',version:'1'},{capabilities:{extensions:{
     'io.modelcontextprotocol/ui':{mimeTypes:['text/html;profile=mcp-app']},
   }}});
@@ -154,15 +155,15 @@ export function githubUpdates(root,{request=fetch,now=Date.now}={}){
         const version=data.tag_name.slice(1);
         // Versions have a fixed-width, zero-padded YYYYMMDDHH suffix.
         if(version<=current)return {current,latest:version};
-        const zip=asset(data,'AgyDex-Install.zip',maxBytes);
-        const checksum=asset(data,'AgyDex-Install.zip.sha256',512);
+        const zip=asset(data,archiveName,maxBytes);
+        const checksum=asset(data,archiveName+'.sha256',512);
         pending={base,version,zip,checksum,ticket:randomUUID(),expires:now()+10*60000};
         return {current,latest:version,size:zip.size,ticket:pending.ticket};
       }
       requireValid(action==='install'&&offer&&ticket===offer.ticket&&now()<offer.expires&&
         offer.base===base&&offer.version>current,'本次确认已失效，请重新检查更新。');
       const checksum=await verifiedAsset(request,offer.checksum,signal);
-      requireValid(checksum.toString().trim()===offer.zip.hash+'  AgyDex-Install.zip','发布包与 SHA-256 校验文件不一致。');
+      requireValid(checksum.toString().trim()===offer.zip.hash+'  '+archiveName,'发布包与 SHA-256 校验文件不一致。');
       const bytes=await verifiedAsset(request,offer.zip,signal);
       failure='安装或启动验证失败，请检查安装权限和发布包。';
       const installed=await activate(root,store,offer,bytes,signal);

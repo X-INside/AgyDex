@@ -36,7 +36,7 @@ function sweep(folder, now) {
 export function hookResult(event, dir = policyDir, now = Date.now()) {
   if (event?.hookEventName !== 'PreToolUse') return {};
   const call = event.toolCall;
-  const match = /^mcp_+(?:agydex_+(?:agydex_+)?|codex[-_]bridge_+bridge_+)codex_(exec|doctor|card)$/.exec(call?.name || '');
+  const match = /^mcp_+agydex_+(?:agydex_+)?codex_(exec|doctor|card)$/.exec(call?.name || '');
   if (!match) return {};
   const empty = {overwrite:{bridge_context:''}};
   try {

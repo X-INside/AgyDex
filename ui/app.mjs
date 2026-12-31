@@ -708,16 +708,6 @@ function effortOptions(current) {
   $('effortMode').value=values.includes(current)?current:values[0];
 }
 function fillSettings(data,section) {
-  if(data.migration){
-    const notices={
-      waiting:['busy','正在迁移至 agydex','正在运行和排队的任务结束后，插件会自动切换目录。'],
-      blocked:['busy','正在等待目录解除占用','请在任务结束后退出 Antigravity，迁移会自动重试。'],
-      complete:['done','已迁移至 agydex','请重新打开插件面板。若仍显示旧名称，请在空闲时重启 Antigravity。'],
-      failed:['error','未完成目录迁移','请检查安装目录权限和已有的 agydex 目录。原数据仍保留。'],
-    };
-    if(notices[data.migration])updateMessage(...notices[data.migration]);
-    $('checkUpdate').hidden=true;
-  }
   // Saving one page must not apply or discard edits on the other page.
   const keepPolicy=section==='settings'&&dirty('policy');
   const keepEditor=section==='policy'&&dirty('settings');

@@ -7,7 +7,7 @@ import path from 'node:path';
 import {receiptReader,readReceipts} from '../src/receipts.mjs';
 
 const session=randomUUID(),other=randomUUID();
-const tool='mcp_codex-bridge_bridge_codex_exec';
+const tool='mcp_agydex_codex_exec';
 const start=(n,id=session,name=tool)=>({step_index:n,type:'GENERIC',source:'MODEL',status:'RUNNING',
   content:'Created At: 2026-12-29T22:09:15+08:00\nTool is running as a background task with task id: '+id+
     '/task-'+n+'\nTask Description: Called tool "'+name+'" with arguments {"prompt":"private prompt"}'});

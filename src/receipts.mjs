@@ -15,7 +15,7 @@ export function receiptReader(session) {
     if(typeof record?.content!=='string'||!Number.isSafeInteger(record.step_index)) return;
     const body=record.content.replaceAll('\r\n','\n');
     if(record.type==='GENERIC'&&record.source==='MODEL') {
-      const start=/^(?:Created At: [^\n]*\n)?Tool is running as a background task with task id: ([a-f0-9-]+)\/(task-\d+)\nTask Description: Called tool "mcp_+(?:agydex_+(?:agydex_+)?|codex[-_]bridge_+bridge_+)codex_exec" with arguments /i.exec(body);
+      const start=/^(?:Created At: [^\n]*\n)?Tool is running as a background task with task id: ([a-f0-9-]+)\/(task-\d+)\nTask Description: Called tool "mcp_+agydex_+(?:agydex_+)?codex_exec" with arguments /i.exec(body);
       if(start&&start[1]===session) tasks.add(start[2]);
       return;
     }
