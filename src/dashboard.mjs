@@ -11,6 +11,7 @@ import {locate,inspectCLI} from './cli.mjs';
 import {projects,switchProject} from './projects.mjs';
 import {defaults,defaultDescription,readSettings,saveSettings} from './settings.mjs';
 import {preferences,modelOptions} from './options.mjs';
+import {githubUpdates} from './updates.mjs';
 import metadata from '../plugin.json' with {type:'json'};
 
 const uri='ui://codex-bridge/dashboard.html';
@@ -82,14 +83,26 @@ export function dashboard(server,updateTool) {
     if(view==='settings') return result(editor(readSettings()));
     let config,cli;
     try {config=readConfig();cli=locate(config);}
-    catch {return result({error:config?'cli':'policy'});}
+    catch {return result({error:config?'cli':'policy',...(view==='policy'&&config?.codexPath?{source:'policy'}:{})});}
     if(view==='policy') {
+      // The resolved path is for the local dashboard only.
+      const environment=info=>({...result({...info,source:cli.source}),_meta:{cliPath:cli.prefix[0]||cli.bin}});
       try {
         const {version,login,missing}=inspectCLI(cli);
-        return result({version,login,compatible:!missing.length,model:readSettings().model});
-      } catch {return result({error:'cli'});}
+        return environment({version,login,compatible:!missing.length,model:readSettings().model});
+      } catch {return environment({error:'cli'});}
     }
     pending??=queryQuota(cli).then(({limits})=>({limits,updated:Date.now()})).finally(()=>{pending=null;});
     return result(await pending);
+  });
+  const update=githubUpdates(process.env.PLUGIN_ROOT);
+  return registerAppTool(server,'codex_bridge_update',{
+    title:'AgyDex 插件更新',description:'Check the official GitHub release or confirm a checked update in the dashboard.',
+    inputSchema:z.object({action:z.enum(['check','install']),ticket:z.string().uuid().optional()}).strict(),
+    _meta:{ui:{visibility:['app']}},
+    annotations:{readOnlyHint:false,destructiveHint:false,idempotentHint:false,openWorldHint:true},
+  },async(args,{signal})=>{
+    const {ticket,...status}=await update(args,signal);
+    return {...result(status),...(ticket?{_meta:{ticket}}:{})};
   });
 }

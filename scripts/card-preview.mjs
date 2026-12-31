@@ -23,7 +23,7 @@ try {
       const t=Date.now()-44000;
       const make=(kind,a,b,code)=>({kind,at:t+a*1000,end:b==null?undefined:t+b*1000,code});
       const rows=[
-        {status:'running',start:t,activity:'command_execution',plan:{done:2,total:4},commands:2,
+        {status:'running',start:t,activity:'command_execution',plan:{done:2,total:4},commands:2,route:'resume',lane:0,
           lastEventAt:t+32000,feed:{blocks:[
             {kind:'commentary',at:t+5000,text:'我会先核对每项任务的编号，再检查回传顺序，确认结果都回到了各自的卡片。'},
             {kind:'actions',at:t+12000,commands:2},
@@ -32,7 +32,7 @@ try {
           ]},
           commandStats:{succeeded:2},timeline:{stages:[make('starting',0,1),make('working',1,10),
             make('command_execution',10,13,0),make('file_change',13,32),make('command_execution',32)]}},
-        {status:'completed',start:t,end:t+27000,commands:3,commandStats:{succeeded:3},tokens:{input:8379,output:792},
+        {status:'warning',start:t,end:t+27000,commands:3,commandStats:{succeeded:2,failed:1},tokens:{input:8379,output:792},route:'new',lane:1,
           feed:{blocks:[
             {kind:'commentary',at:t+1000,text:'我正在调用 Wolfram 工具核对样例。'},
             {kind:'actions',at:t+22000,commands:3},
@@ -78,9 +78,11 @@ try {
       window.handoff=()=>{
         const row=rows[0];
         row.replyAt=t+43000;
+        row.commandStats={succeeded:1,failed:1};
         row.activity='finishing';
         delete row.plan;
         row.timeline.stages.at(-1).end=row.replyAt;
+        row.timeline.stages.at(-1).code=1;
         row.timeline.stages.push(make('finishing',43));
         publish();
       };
@@ -191,7 +193,11 @@ try {
     const widths=[924,744,720,640,540,490,420,390,350,310,300,280,244];
     const resize=async width=>{
       await page.setViewportSize({width:width+36,height:1100});
-      await page.waitForTimeout(125);
+      // Wait for the host to apply both asynchronous SDK size notifications.
+      await page.waitForFunction(w=>[...document.querySelectorAll('iframe')].every(f=>{
+        const card=f.contentDocument.querySelector('#card');
+        return card.offsetWidth===w&&Math.ceil(card.getBoundingClientRect().height)===f.contentWindow.innerHeight;
+      }),width);
     };
     for(const width of widths){
       await resize(width);
@@ -360,6 +366,8 @@ try {
     assert.equal(await el(1,'#instruction').evaluate(()=>window.copiedText),await el(1,'#instruction').textContent());
     assert.equal(await el(0,'#elapsed').innerText(),'00:43');
     assert.match(await el(0,'.stepsLog').innerText(),/后台收尾/);
+    assert.match(await el(0,'#facts').innerText(),/非零退出 1/);
+    assert.match(await el(0,'#facts').innerText(),/主线程 · 续接/);
     assert.deepEqual(await logo(0),done);
     await page.evaluate(()=>window.finish());
     await el(0,'#state').filter({hasText:'已完成'}).waitFor();
@@ -367,7 +375,7 @@ try {
     assert.match(await el(0,'.stepsLog').innerText(),/进程共/);
     await save('handoff');
     assert.deepEqual(await logo(0),done);
-    for(const status of ['failed','command_failed','cancelled','interrupted','expired','timeout']){
+    for(const status of ['failed','cancelled','interrupted','expired','timeout']){
       await el(0,'#card').evaluate((e,s)=>e.dataset.state=s,status);
       const stopped=await logo(0);
       assert.ok(stopped.cross&&!stopped.visible);

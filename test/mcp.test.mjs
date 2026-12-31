@@ -123,7 +123,9 @@ test('built plugin negotiates stdio, advertises tools and rejects extra flags, w
     const reset=await save({...defaults,revision:next.settings.revision});
     assert.equal(reset.settings.command,defaults.command);
     assert.equal((await client.listTools()).tools.find(t=>t.name==='codex_exec').description,tool.description);
-    assert.deepEqual(Object.keys(tool.inputSchema.properties).sort(),['effort','model','prompt','writes']);
+    assert.deepEqual(Object.keys(tool.inputSchema.properties).sort(),['continuation','effort','model','prompt','writes']);
+    assert.equal(settings.threadMode,'pool');
+    assert.match(tool.inputSchema.properties.continuation.description,/callId/);
     assert.match(tool.inputSchema.properties.writes.description,/read-only/);
     assert.deepEqual(tool.inputSchema.properties.effort.enum,['xhigh','max']);
     const run=args=>client.callTool({name:'codex_exec',arguments:{effort:'xhigh',...args}});
@@ -152,6 +154,19 @@ test('built plugin negotiates stdio, advertises tools and rejects extra flags, w
     assert.equal((await toggle(false)).structuredContent.projects[0].enabled,false);
     assert.equal((await list())[0].enabled,false);
     assert.deepEqual(fs.readdirSync(root),[]);
+    // A valid executable can still fail the Codex version probe. Keep its
+    // location available to the dashboard without adding it to history.
+    const config=path.join(home,'.gemini/config/codex-bridge.json');
+    fs.writeFileSync(config,JSON.stringify({codexPath:process.execPath}));
+    const environment=await client.callTool({name:'codex_bridge_stats',arguments:{view:'policy'}});
+    assert.equal(environment.structuredContent.source,'policy');
+    assert.equal(environment.structuredContent.error,'cli');
+    assert.equal(environment._meta.cliPath,process.execPath);
+    assert.equal(environment.structuredContent.cliPath,undefined);
+    const calls=await client.callTool({name:'codex_bridge_stats',arguments:{view:'history'}});
+    assert.equal(calls._meta?.cliPath,undefined);
+    fs.writeFileSync(config,JSON.stringify({codexPath:path.join(root,'missing.exe')}));
+    assert.deepEqual(await read('policy'),{error:'cli',source:'policy'});
   } finally {
     await client.close();
     fs.rmSync(home,{recursive:true,force:true});

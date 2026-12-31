@@ -121,7 +121,7 @@ test('live updates, removals and aliases merge into history, a lagging window ge
   assert.deepEqual(read({since:first.stamp,activity:true}).rows,rows);
   task.finish('completed');
   assert.equal(poll().live,false);
-  assert.equal(rows[0].status,'warning');
+  assert.equal(rows[0].status,'completed');
   assert.equal(rows[0].commandStats.unknown,1);
   saveAlias({session:rows[0].session,alias:'别名',previous:''},root);
   assert.equal(poll().change.changes.length,2);

@@ -26,7 +26,7 @@ test('exact CLI flags and literal long stdin and stdout',async()=>{
   assert.equal(payload.prompt,prompt);
   assert.equal(payload.cwd,root);
   assert.deepEqual(payload.args,['exec','--model','gpt-6.3-astra','--effort','xhigh',
-    '--no-read-memories','--disable','apps','--disable','plugins','--ephemeral','--skip-git-repo-check','--json']);
+    '--no-read-memories','--disable','apps','--disable','plugins','--skip-git-repo-check','--json']);
   assert.ok(!result.answer.includes('internal-log'));
 });
 
@@ -86,13 +86,19 @@ test('fresh Node processes share a conversation floor across roots and isolate o
     return JSON.parse(execFileSync(process.execPath,['--input-type=module','-e',script,
       JSON.stringify({...params,...options}),dir],{encoding:'utf8',windowsHide:true}));
   }
-  assert.equal(fresh({effort:'max'}).effort,'max');
+  const first=fresh({effort:'max'});
+  assert.equal(first.effort,'max');
+  const thread=JSON.parse(fs.readFileSync(path.join(dir,'usage',first.callId+'.json'))).thread;
   const restarted=fresh({effort:'xhigh',prompt:'follow-up after restart'});
   assert.equal(restarted.effort,'max');
-  assert.equal(JSON.parse(restarted.answer).args.includes('max'),true);
+  const {args}=JSON.parse(restarted.answer);
+  assert.ok(args.includes('max')&&!args.includes('--no-read-memories')&&!args.includes('--ephemeral'));
+  assert.deepEqual(args.slice(-3),['resume',thread,'-']);
   const other=path.join(root,'another-project');
   fs.mkdirSync(other);
-  assert.equal(fresh({project:{root:other,enabled:true}}).effort,'max');
+  const separate=fresh({project:{root:other,enabled:true}});
+  assert.equal(separate.effort,'max');
+  assert.ok(!JSON.parse(separate.answer).args.includes('resume'));
   assert.equal(fresh({context:{session:digest('new')}}).effort,'xhigh');
 });
 
@@ -140,7 +146,7 @@ test('overlapping tasks share the floor, cancellation stops only one process',as
     const other=await runTask({...params,prompt:'another',writes:[]});
     assert.equal(other.effort,'max');
     const {args}=JSON.parse(other.answer);
-    assert.equal(args[args.indexOf('--sandbox')+1],'read-only');
+    assert.ok(!args.includes('--sandbox')&&!args.includes('read-only'));
   } finally {controller.abort();}
   await assert.rejects(active,/Cancelled/);
 });

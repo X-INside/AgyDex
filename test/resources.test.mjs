@@ -77,15 +77,13 @@ test('links are resolved for future descendants, escaping paths and retargeting 
   } finally {ticket.release();}
 });
 
-test('read-only claims restrict the CLI and cannot override conflicting command options',()=>{
+test('write claims leave CLI permissions unchanged and still reject untracked outputs',()=>{
   const args=['exec','--model','model'];
-  assert.deepEqual(applyScope(args,[]),[...args,'--sandbox','read-only']);
-  for(const flags of [['-s','read-only'],['--sandbox','read-only'],['--sandbox=read-only']])
-    assert.deepEqual(applyScope([...args,...flags],[]),[...args,...flags]);
-  for(const flags of [['-s','workspace-write'],['-sworkspace-write'],['--sandbox=workspace-write'],
-    ['--sandbox','read-only','-s','read-only'],['--full-auto'],['--approve-for-me'],
-    ['--dangerously-bypass-approvals-and-sandbox'],['-c','sandbox_mode=workspace-write'],['--config=default_permissions=danger']])
-    assert.throws(()=>applyScope([...args,...flags],[]),/只读/);
+  for(const flags of [[],['-s','read-only'],['--sandbox','read-only'],['--sandbox=read-only'],
+    ['-s','workspace-write'],['-sworkspace-write'],['--sandbox=workspace-write'],
+    ['--permission-profile','project'],['-c','sandbox_mode=workspace-write']])
+    for(const writes of [[],['lib'],undefined])
+      assert.deepEqual(applyScope([...args,...flags],writes),[...args,...flags]);
   for(const flag of ['--cd=other','-C','--add-dir','-o','--output-last-message=/tmp/out']) {
     assert.throws(()=>applyScope([...args,flag],['lib']),/独占/);
     assert.throws(()=>applyScope([...args,flag],[]),/独占/);

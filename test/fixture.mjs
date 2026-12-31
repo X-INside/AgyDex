@@ -6,7 +6,13 @@ for await (const chunk of process.stdin) prompt+=chunk;
 const args=process.argv.slice(2);
 const json=args.includes('--json');
 const out=args.includes('-o')?args[args.indexOf('-o')+1]:null;
-const thread=randomUUID();
+const previous=args.includes('resume')?args[args.indexOf('resume')+1]:undefined;
+const thread=previous??randomUUID();
+if(previous&&['missing-thread','missing-after-start'].includes(prompt)) {
+  if(prompt==='missing-after-start') console.log(JSON.stringify({type:'turn.started'}));
+  console.error('Error: thread/resume: thread/resume failed: no rollout found for thread id '+previous+' (code -32600)');
+  process.exit(1);
+}
 // Real Codex prints the header and total only in plain mode; --json reports events on stdout.
 if(json) process.stdout.write(JSON.stringify({type:'thread.started',thread_id:thread})+'\n');
 else process.stderr.write('OpenAI Codex v0.180.0\n--------\nworkdir: sample\nsession id: '+thread+'\n--------\nuser\n'+prompt+'\n');
@@ -35,7 +41,7 @@ if(['early-reply','late-exit'].includes(prompt)) {
   const answer=JSON.stringify({prompt,args,text:'完成 🧪\n第二行'});
   console.log(JSON.stringify({type:'item.completed',item:{type:'agent_message',phase:'commentary',text:'private'}}));
   console.log(JSON.stringify({type:'item.completed',item:{type:'agent_message',phase:'final_answer',text:answer}}));
-  console.log(JSON.stringify({type:'turn.completed',usage:{input_tokens:31,output_tokens:11}}));
+  console.log(JSON.stringify({type:'turn.completed',usage:{input_tokens:previous?62:31,output_tokens:previous?22:11}}));
   await released;
   if(prompt==='late-exit') process.exitCode=9;
 } else if(['no-phase','commentary','no-turn','failed-turn','empty-final','broken-stream','custom-json','broken-final'].includes(prompt)) {

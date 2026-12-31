@@ -14,6 +14,8 @@ const hash=z.string().regex(/^[a-f0-9]{64}$/);
 const pid=z.number().int().positive().max(0x7fffffff);
 const ticket=z.object({
   id:z.string().uuid(),owner:pid,child:pid.optional(),active:z.boolean(),effortLock:z.boolean().optional(),
+  pool:hash.optional(),lane:z.number().int().nonnegative().optional(),pin:z.number().int().nonnegative().optional(),
+  returnedAt:z.number().int().nonnegative().optional(),
   order:z.number().int().positive(),queuedAt:z.number().int().nonnegative(),
   project:z.string().max(256),targets:z.array(hash).max(96),ancestors:z.array(hash).max(512),
 });
@@ -72,20 +74,39 @@ function load(folder,prune) {
 // even for a waiter whose owning process hasn't woken up yet.
 function plan(rows,limit) {
   const held={targets:new Set(),ancestors:new Set()};
+  const taken=new Map(),now=Date.now();
+  const address=(row,lane)=>row.pool+':'+lane;
   function claim(row) {
     for(const key of row.targets) held.targets.add(key);
     for(const key of row.ancestors) held.ancestors.add(key);
   }
   let free=limit;
-  for(const row of rows) if(row.active) {claim(row);free--;}
+  for(const row of rows) if(row.active) {
+    claim(row);
+    free--;
+    if(row.lane!=null) taken.set(address(row,row.lane),row);
+  }
   const decisions=new Map();
   for(const row of rows) {
     if(row.active) continue;
     const conflict=intersects(held,row);
-    const reason=conflict?'resource':free<=0?'capacity':null;
+    let reason=conflict?'resource':free<=0?'capacity':null;
+    let lane;
+    if(row.pool) {
+      // Select under the same cross-process lock as the write claims. A
+      // queued writer shouldn't grow the pool just because it had to wait.
+      lane=row.pin??0;
+      const main=taken.get(address(row,0));
+      // A follow-up can arrive during CLI shutdown after turn.completed.
+      // Give the main thread a short grace period, never stall real parallel work.
+      const closing=main?.returnedAt && now-main.returnedAt<1500;
+      if(row.pin==null&&!closing) while(taken.has(address(row,lane))) lane++;
+      if(lane>=16||taken.has(address(row,lane))) reason??='thread';
+      else if(!reason||row.pin!=null) taken.set(address(row,lane),row);
+    }
     if(!reason) free--;
     claim(row);
-    decisions.set(row.id,reason);
+    decisions.set(row.id,{reason,lane});
   }
   return decisions;
 }
@@ -95,7 +116,7 @@ export function queuedTasks(dir=policyDir) {
   if(!rows.length) return [];
   const decisions=plan(rows,readSettings(dir).maxConcurrent);
   return rows.filter(r=>!r.child).map(({id,project,queuedAt,effortLock})=>({
-    id,project,queuedAt,queueReason:effortLock?'effort':decisions.get(id)??'starting',
+    id,project,queuedAt,queueReason:effortLock?'effort':decisions.get(id)?.reason??'starting',
   }));
 }
 
@@ -147,7 +168,7 @@ function createPool(dir) {
         return;
       }
       const settings=readSettings(dir);
-      if(settings.invalid) throw Error('请在 AgyDex → 调用设置 中检查并保存设置。');
+      if(settings.invalid) throw Error('调用设置无效，请在 AgyDex → 插件设置 中检查并保存。');
       const rows=load(folder,true);
       const ids=new Set(rows.map(r=>r.id));
       let waiting=rows.filter(r=>!r.active).length;
@@ -171,7 +192,7 @@ function createPool(dir) {
       const decisions=plan(rows,settings.maxConcurrent);
       for(const job of pending.values()) {
         const {row}=job;
-        const reason=decisions.get(row.id);
+        const {reason,lane}=decisions.get(row.id)??{};
         if(reason) {
           if(job.reason!==reason) job.notify?.({status:'queued',queuedAt:row.queuedAt,queueReason:reason});
           job.reason=reason;
@@ -179,9 +200,11 @@ function createPool(dir) {
         }
         if(reason!==null) {fail(job,Error('调度状态已变更，未启动。'));continue;}
         row.active=true;
+        row.lane=lane;
         publish(folder,row);
         detach(job);
         const slot={
+          lane,
           queuedAt:job.reason?row.queuedAt:undefined,
           waitingForEffort() {
             slot.queuedAt=row.queuedAt;
@@ -195,7 +218,14 @@ function createPool(dir) {
               throw Error('等待期间写入路径已变更，未启动任务。');
           },
           started(child) {
-            if(child) publish(folder,{...row,child});
+            if(child) {
+              row.child=child;
+              publish(folder,row);
+            }
+          },
+          returned() {
+            if(row.lane!==0) return;
+            try {publish(folder,{...row,returnedAt:Date.now()});} catch { /* Keep original ticket. */ }
           },
           release:()=>release(job),
         };
@@ -230,6 +260,7 @@ export function reserveSlot(params,dir=policyDir) {
   signal?.throwIfAborted();
   if(!z.string().uuid().safeParse(id).success) throw Error('调度请求编号无效。');
   const row={id,owner:process.pid,active:false,queuedAt:Date.now(),project:path.basename(root).slice(0,256),
+    pool:params.pool,pin:params.pin,
     ...resources(root,writes)};
   let pool=pools.get(dir);
   if(!pool) {

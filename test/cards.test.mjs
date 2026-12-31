@@ -118,6 +118,10 @@ test('built desktop MCP creates two distinct views, streams progress and returns
     assert.ok(!meta('codex_exec')._meta.ui.resourceUri);
     assert.deepEqual(meta('codex_card_progress')._meta.ui.visibility,['app']);
     assert.deepEqual(meta('codex_card_result')._meta.ui.visibility,['app']);
+    assert.deepEqual(meta('codex_bridge_update')._meta.ui.visibility,['app']);
+    assert.ok((await call('codex_bridge_update',{action:'check',url:'https://example.com/'})).isError);
+    const stale=await call('codex_bridge_update',{action:'install',ticket:randomUUID()});
+    assert.match(stale.structuredContent.error,/重新检查/);
     assert.deepEqual(meta('codex_card')._meta.ui.visibility,['model']);
     const uri=meta('codex_card')._meta.ui.resourceUri;
     const html=(await client.readResource({uri})).contents[0].text;

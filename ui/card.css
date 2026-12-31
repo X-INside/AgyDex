@@ -41,10 +41,9 @@ main:is([data-state=running],[data-state=starting]) .indicator{
 }
 [data-state=completed] .indicator .agy-star{fill:var(--ok)}
 [data-state=completed] .indicator .agy-terminal{stroke:var(--ok)}
-main:is([data-state=command_failed],[data-state=failed],[data-state=timeout],[data-state=interrupted]) :is(.indicator,#state){color:var(--error)}
-[data-state=warning] #state,[data-state=queued] #state{color:var(--warn)}
-[data-state=warning] .indicator .agy-terminal{stroke:var(--warn)}
-main:is([data-state=command_failed],[data-state=failed],[data-state=timeout],[data-state=interrupted],[data-state=cancelled],[data-state=expired]) .indicator{
+main:is([data-state=failed],[data-state=timeout],[data-state=interrupted]) :is(.indicator,#state){color:var(--error)}
+[data-state=queued] #state{color:var(--warn)}
+main:is([data-state=failed],[data-state=timeout],[data-state=interrupted],[data-state=cancelled],[data-state=expired]) .indicator{
   & svg:first-child{display:none}
   & .cross{display:block;width:15px;height:15px}
 }

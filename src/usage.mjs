@@ -7,7 +7,7 @@ import {effortValue,modelId} from './options.mjs';
 import {indexVersion,sessionInfo} from './sessions.mjs';
 import {uuid} from './quota.mjs';
 import {activity,commandCounts,timeline,track} from './activity.mjs';
-import {commandOutcome} from '../ui/outcome.mjs';
+import {taskStatus} from '../ui/outcome.mjs';
 import metadata from '../plugin.json' with {type:'json'};
 
 const count=z.number().int().safe().nonnegative();
@@ -18,6 +18,7 @@ const record=z.object({
   project:z.string().max(256), start:count, end:count.nullable(), mode:z.enum(['exec','review','edit']),
   effort:effortValue,requested:effortValue,model:modelId.optional(),
   session:sessionHash.optional(),caller:sessionHash.optional(),
+  lane:count.optional(),route:z.enum(['new','resume','fork','ephemeral','custom','recovered']).optional(),
   activity:activity.optional(),lastEventAt:count.optional(),hookAt:count.optional(),replyAt:count.optional(),queuedAt:count.optional(),
   commandStats:commandCounts.optional(),timeline:timeline.optional(),
   plan:z.object({done:count,total:count.positive()}).refine(p=>p.done<=p.total).optional(),
@@ -41,6 +42,16 @@ function write(file,data) {
   return true;
 }
 function integer(n) { return Number.isSafeInteger(n) && n>=0 ? n : null; }
+// Local exec resume and fork report lifetime usage including prior turns.
+// Subtract the last committed snapshot once, even if the CLI repeats events.
+function turnTokens(totals,prior) {
+  if(!prior) return totals;
+  const base=prior.totals;
+  if(!base) return null;
+  if(totals.input<base.input||totals.output<base.output) return totals;
+  const diff=k=>totals[k]==null||base[k]==null?null:integer(totals[k]-base[k]);
+  return {input:diff('input'),output:diff('output'),cached:diff('cached'),reasoning:diff('reasoning')};
+}
 function planCounts(item) {
   const steps=item.items??item.plan;
   if(!Array.isArray(steps)||!steps.length) return;
@@ -52,16 +63,16 @@ function planCounts(item) {
   }
   return {done,total:steps.length};
 }
-export function meter(dir,root,mode,selection,start,session,json=true,caller,hookAt,live) {
+export function meter(dir,root,mode,selection,start,session,json=true,caller,hookAt,live,routing) {
   const folder=path.join(dir,'usage');
   const callId=live?.callId??randomUUID();
   const file=path.join(folder,callId+'.json');
   const data={callId,runtime:metadata.version,project:path.basename(root).slice(0,256),mode,start,pid:process.pid,end:null,commands:json?0:null,effort:selection.effort,
     model:selection.model,session,caller,hookAt,queuedAt:live?.queuedAt,activity:json?'starting':'working',
     requested:selection.requested_effort,reason:selection.effort_reason,status:'running',
-    thread:null,tokens:null};
+    pool:routing?.pool,lane:routing?.lane,origin:routing?.origin,route:routing?.route,thread:null,tokens:null};
   const tracker=json?track(data):null;
-  let lastWrite=start;
+  let lastWrite=start,totals=null;
   function publish(row) {
     const saved=write(file,row);
     // A disconnected view must never affect the CLI or its final reply.
@@ -71,10 +82,6 @@ export function meter(dir,root,mode,selection,start,session,json=true,caller,hoo
   try {fs.mkdirSync(folder,{recursive:true,mode:0o700});} catch {}
   publish(data);
   return {
-    outcome() {
-      const commandStats=data.commandStats&&{...data.commandStats};
-      return {status:commandOutcome(commandStats),commandStats};
-    },
     total(n) { if(integer(n)!==null) data.total=n; },
     event(e,handoff=false) {
       if(typeof e?.type!=='string') return;
@@ -94,12 +101,20 @@ export function meter(dir,root,mode,selection,start,session,json=true,caller,hoo
       if(e.type==='thread.started' && typeof e.thread_id==='string' && uuid.test(e.thread_id) && !data.thread) {
         data.thread=e.thread_id;
         changed=true;
-      } else if(e.type==='turn.completed' && e.usage) {
-        const u=e.usage;
+      } else if(e.type==='turn.completed') {
+        const u=e.usage??{};
         const input=integer(u.input_tokens),output=integer(u.output_tokens);
         // One exec invocation runs one turn. Redelivered terminal events are snapshots.
-        if(input!==null && output!==null) data.tokens={input,output,cached:integer(u.cached_input_tokens),
-          reasoning:integer(u.reasoning_output_tokens)};
+        if(input!==null && output!==null) {
+          totals={input,output,cached:integer(u.cached_input_tokens),reasoning:integer(u.reasoning_output_tokens)};
+          data.tokens=turnTokens(totals,routing?.prior);
+        }
+        // Checkpoint before the early reply. An immediate host exit must
+        // not lose the baseline. The ticket still prevents concurrent use.
+        if(data.thread&&routing?.commit) {
+          try {routing.commit(data.thread,totals);}
+          catch {console.error('AgyDex could not save the Codex thread mapping.');}
+        }
         changed=true;
       } else if(['item.started','item.updated','item.completed'].includes(e.type)&&['todo_list','plan'].includes(e.item?.type)) {
         const plan=planCounts(e.item);
@@ -117,7 +132,6 @@ export function meter(dir,root,mode,selection,start,session,json=true,caller,hoo
       const end=Math.max(Date.now(),data.lastEventAt??start);
       tracker?.close(end,status==='completed');
       if(commands!==data.commands) delete data.commandStats;
-      if(status==='completed') status=commandOutcome(data.commandStats);
       delete data.activity;
       delete data.plan;
       return publish({...data,status,commands,end});
@@ -136,7 +150,7 @@ function readRow(file,id) {
   try {
     if(fs.statSync(file).size>16384) return null;
     const r=record.parse(JSON.parse(fs.readFileSync(file,'utf8')));
-    if(r.status==='completed') r.status=commandOutcome(r.commandStats);
+    r.status=taskStatus(r.status);
     if(r.status==='running') {
       if(r.pid) {
         try {process.kill(r.pid,0);} catch(e) {if(e.code==='ESRCH') r.status='interrupted';}

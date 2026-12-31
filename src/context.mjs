@@ -9,7 +9,9 @@ const ttl = 5 * 60 * 1000;
 const uuid = /^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/i;
 const hashed = z.string().regex(/^[a-f0-9]{64}$/);
 const receipt = z.object({session:hashed.optional(), caller:hashed.optional(), declaration:hashed.optional(), binding:hashed,
-  workspace:hashed,projectId:z.string().max(256).optional(),created:z.number().int()}).strict();
+  routing:hashed.optional(),workspace:hashed,projectId:z.string().max(256).optional(),created:z.number().int()}).strict();
+
+const routing=args=>digest(JSON.stringify([args.continuation]));
 
 function binding(root, mode, args) {
   // Keep the original omitted-model sentinel compatible with a running pre-upgrade server.
@@ -62,6 +64,7 @@ export function hookResult(event, dir = policyDir, now = Date.now()) {
       caller:child?digest(event.conversationId.toLowerCase()):undefined,
       workspace:digest(JSON.stringify(roots.map(key).sort())),
       projectId:uuid.test(event.projectId)?event.projectId:undefined,
+      routing:match[1]==='exec'?routing(args):undefined,
       binding:binding(root,match[1],args)};
     fs.writeFileSync(path.join(folder,token+'.json'),JSON.stringify(entry),{flag:'wx',mode:0o600});
     return {overwrite:{bridge_context:token,...(args.project?{}:{project:root})}};
@@ -78,6 +81,10 @@ export function consumeProof(root,mode,args,dir = policyDir,now = Date.now()) {
   try {
     const entry = receipt.parse(JSON.parse(fs.readFileSync(taken,'utf8')));
     if (entry.created > now || now-entry.created > ttl || entry.binding !== binding(root,mode,args)) return null;
+    // Hot updates keep the installed PreToolUse hook. Older receipts still
+    // attest the project, conversation, prompt and writes. A routing hint
+    // can only select an invocation within that attested scope.
+    if(entry.routing!==undefined&&entry.routing!==routing(args)) return null;
     return {workspace:entry.workspace,projectId:entry.projectId,
       context:entry.session?{session:entry.session,caller:entry.caller,declaration:entry.declaration,hookAt:entry.created}:null};
   } catch { return null; }

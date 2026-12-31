@@ -1,13 +1,13 @@
 import {App,applyDocumentTheme} from '@modelcontextprotocol/ext-apps';
 import {version} from '../plugin.json';
 import {commandSummary,displayTimeline,replyStatus} from './timeline.mjs';
-import {commandLabels,commandOutcome,queueLabels} from './outcome.mjs';
+import {taskStatus,queueLabels,routeLabel} from './outcome.mjs';
 import {showProgress,healthSummary} from './progress.mjs';
 
 const app=new App({name:'AgyDex Card',version},{});
 const $=id=>document.getElementById(id);
 const set=(id,text)=>{if($(id).textContent!==text) $(id).textContent=text;};
-const labels={...commandLabels,prepared:'等待启动',queued:'排队中',starting:'启动中',running:'执行中',completed:'已完成',
+const labels={prepared:'等待启动',queued:'排队中',starting:'启动中',running:'执行中',completed:'已完成',
   failed:'执行失败',cancelled:'已取消',interrupted:'已中断',expired:'未启动',timeout:'已超时'};
 const activities={command_execution:'运行命令',file_change:'修改文件',mcp_tool_call:'调用工具',
   web_search:'搜索网页',starting:'启动中',finishing:'收尾中'};
@@ -38,7 +38,7 @@ function fit(){
   const narrow=!$('model').getClientRects().length;
   const n=state.tokens?state.tokens.input+state.tokens.output:state.total;
   const facts=[!$('task').getClientRects().length?$('task').textContent:'',narrow?state.model:'',narrow?state.effort?.toUpperCase():'',
-    !$('ratio').getClientRects().length&&state.plan?$('ratio').textContent:'',
+    routeLabel(state),!$('ratio').getClientRects().length&&state.plan?$('ratio').textContent:'',
     state.commands||state.status!=='running'?commandSummary(state):'',
     n!=null?n.toLocaleString('en-US')+' tokens':''].filter(Boolean);
   set('facts',facts.join(' · '));
@@ -119,6 +119,7 @@ function detail(){
   const hint=({
     prepared:'已准备好任务，等待主模型发起后台调用。',
     queued:state.queueReason==='resource'?'正在等待较早任务释放重叠的写入范围。':
+      state.queueReason==='thread'?'正在等待要续接的 Codex 线程结束当前任务。':
       state.queueReason==='effort'?'正在等待推理档位记录解锁。':
       state.queueReason==='capacity'?'并发名额已用完，有空位后将自动启动。':'正在调度任务。',
     starting:'正在检查项目和运行设置。',expired:'任务未启动或记录已不可用。',
@@ -135,9 +136,10 @@ function detail(){
     $('trace').querySelector('.stepsLog').tabIndex=0;
   } else set('trace',hint);
 }
-function render(row) {
+function render(input) {
+  const row={...input,status:taskStatus(input.status)};
   state=row;
-  $('card').dataset.state=row.status==='running'&&row.replyAt!=null?commandOutcome(row.commandStats):row.status;
+  $('card').dataset.state=row.status==='running'&&row.replyAt!=null?'completed':row.status;
   set('state',stateLabel(row));
   set('model',row.model||'Codex CLI');
   $('effort').hidden=!row.effort;

@@ -9,7 +9,7 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/X-INside/AgyDex/releases/latest/download/AgyDex.zip">Download AgyDex.zip</a> · English · <a href="README.md">简体中文</a> · <a href="LICENSE">MIT</a>
+  <a href="https://github.com/X-INside/AgyDex/releases/latest/download/AgyDex.zip">Download AgyDex.zip</a> · <a href="#update-while-tasks-are-running">Update an existing installation</a> · English · <a href="README.md">简体中文</a> · <a href="LICENSE">MIT</a>
 </p>
 
 **Gemini in Antigravity** is good at talking through a rough idea, explaining trade-offs, and turning requirements into tasks with clear acceptance criteria. **GPT in Codex CLI** excels at sustained implementation work, editing across files, running tests, and fixing failures as they surface. **AgyDex** brings those strengths together.
@@ -19,6 +19,8 @@
 **Native asynchronous collaboration.** Inspired by how Antigravity’s [Swarm](https://antigravity.google/docs/swarm/) coordinates work, AgyDex uses Antigravity’s built-in [background tasks](https://antigravity.google/docs/mcp/) and automatic wake-ups. Gemini can delegate several Codex CLI tasks in parallel and keep chatting with you or working on something else. As each task finishes, its result returns automatically to the main conversation. Gemini doesn’t need to wait or poll for updates, and you don’t need to enable Swarm.
 
 The default tool description tells Gemini when to hand the heavy lifting to GPT, from large implementation tasks and repeated debugging to tracking down failures and verifying results in noisy logs. Asking for only the key findings saves quota and keeps intermediate output from filling the main context window. **Keep that context for high-level algorithm design, defining contracts, independently reviewing code and results, and making key decisions.**
+
+**Continue work across delegations.** Within the same project and verified Antigravity conversation, Codex resumes the main thread by default. Concurrent work uses additional threads as needed. Once the main thread is free, it takes priority again. The [dashboard](#dashboard) shows thread selection and token use per call.
 
 ## Asynchronous tasks in the conversation
 
@@ -79,21 +81,54 @@ Expand-Archive -LiteralPath .\AgyDex.zip -DestinationPath "$HOME\.gemini\config\
 
 ### Update while tasks are running
 
-If you have the stable entry point, download `AgyDex.zip` and `AgyDex.zip.sha256` from a trusted release into one directory. From there, run your installed script.
+**Upgrading from v1.0.2026123017**　This version already ships with the update script. Run the following block in PowerShell once to download the two official v1.0.2026123111 assets and apply them using your installed script. Leave Antigravity running.
+
+```powershell
+& {
+    $ErrorActionPreference = 'Stop'
+    $update = "$HOME\.gemini\config\plugins\codex-bridge\scripts\hot-update.ps1"
+    $version = '1.0.2026123111'
+    $current = (& $update -Status | ConvertFrom-Json).active.version
+    if (!$current) { throw 'Cannot read the active AgyDex version.' }
+    if ([version]$current -ge [version]$version) { Write-Output "Already on v$current"; return }
+    $url = "https://github.com/X-INside/AgyDex/releases/download/v$version"
+    $dir = New-Item -ItemType Directory -Path (Join-Path $env:TEMP ([guid]::NewGuid().ToString()))
+    foreach ($file in 'AgyDex.zip','AgyDex.zip.sha256') {
+        Invoke-WebRequest -UseBasicParsing -Uri "$url/$file" -OutFile (Join-Path $dir.FullName $file)
+    }
+    & $update -Zip (Join-Path $dir.FullName 'AgyDex.zip')
+    & $update -Status
+}
+```
+
+Check that `active.version` is `1.0.2026123111`. The fixed launcher version in `entry` can stay unchanged. Save any pending edits and reopen the AgyDex panel to load the new settings tab.
+
+**Updating from the dashboard**　Select **插件设置 → 检查更新** (Plugin settings → Check for updates). In a narrow window, open 更多 first. Review the new version and download size, then select 确认热更新 within 10 minutes. If the confirmation expires, check again. An equal or older release cannot replace your version.
+
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="assets/preferences-dark.png">
+    <img src="assets/preferences-light.png" width="880" alt="Plugin settings with the update button at the upper right, theme previews and task reminders. Sample data.">
+  </picture>
+</p>
+
+The dashboard checks [GitHub Releases](https://github.com/X-INside/AgyDex/releases/latest) on demand and sends no project, conversation or usage data. After confirmation it downloads [AgyDex.zip](https://github.com/X-INside/AgyDex/releases/latest/download/AgyDex.zip) and [its checksum](https://github.com/X-INside/AgyDex/releases/latest/download/AgyDex.zip.sha256), verifies both asset digests, checks the SHA-256 and launcher compatibility, and tests the new backend before switching. Checksums verify integrity. Use only trusted releases.
+
+- **Existing work**　Running tasks, queued tasks and prepared cards stay with their original backend. Write locks last until the CLI exits. New work uses the new version. Settings and project access are preserved.
+- **Offline update and rollback**　Save both files in one directory and run the following commands there. To roll back, run the last line separately after removing the leading comment marker.
 
 ```powershell
 $update = "$HOME\.gemini\config\plugins\codex-bridge\scripts\hot-update.ps1"
 & $update -Zip .\AgyDex.zip
 & $update -Status
+# & $update -Rollback
 ```
 
-The script checks the checksum, compatibility, tools and UI resources before switching. Check `active.version` for new work and `entry` for the fixed launcher version. Use `& $update -Rollback` to switch new work back to the previous version. Existing cards, queued work and running tasks stay on their original backend. Write locks last until the CLI exits. Old backends retire once their work finishes and cached replies expire. Reopen a view to pick up new styling.
-
-If the script is missing or the launcher, hooks or tool protocol are incompatible, wait for tasks to finish and use the manual installation steps above. Overwriting the plugin, restarting MCP or exiting Antigravity can interrupt work. Updates store separate runtimes per installation in `~/.gemini/config/codex-bridge-state/runtimes/`. Use trusted packages. A matching checksum only verifies file integrity.
+Runtimes live under `~/.gemini/config/codex-bridge-state/runtimes/` per installation. **If the script is missing or the launcher is incompatible**, wait for all delegations to finish, quit Antigravity and use the manual installation steps above. Overwriting the plugin, restarting MCP or exiting Antigravity can interrupt running tasks.
 
 ### Enable a project after installation
 
-After either method, save your work and restart Antigravity. Open **AgyDex → 项目权限** in the sidebar and enable the desired local project. New projects start disabled. Turning a project off blocks new calls and leaves running tasks alone.
+After first installation or a full upgrade, start Antigravity and open **AgyDex → 项目权限** to check project access. New projects start disabled. Turning a project off blocks new calls and leaves running tasks alone. Hot updates require no restart or new permissions.
 
 **Upgrading from AgyShuttle or Codex Bridge?** Keep the folder name `codex-bridge`. Your project switches, settings, usage history, and the `codex_exec` tool name carry over. Check that the manifest is at `plugins\codex-bridge\plugin.json`.
 
@@ -139,21 +174,38 @@ Antigravity sets the inline frame width. In our desktop test on version 2.43.1 i
 
 The main model sends a title and the complete prompt to `codex_card`, then passes its one-time `card` reference to [`codex_exec`](src/server.mjs). Antigravity runs the latter in the background. Each invocation returns its own answer even if you collapse the view or switch conversations. Parallel tasks use separate cards and require no wait tool.
 
-**Privacy and upgrades** · Anyone with access to the conversation can inspect the prompt in the card's tool input. AgyDex keeps pending prompts in memory until claimed or until the five-minute reservation expires. A card's in-memory feed holds up to 64 recent entries and 24,000 characters in total. Long paragraphs are truncated. Reopening a card more than five minutes after completion or after a service restart restores only historical metrics. Usage records omit prompts, commentary, command text and final replies. Start a new conversation after upgrading to refresh the tool definitions. Older tasks keep their existing history.
+**Privacy and upgrades** · Anyone with access to the conversation can inspect the prompt in the card's tool input. AgyDex keeps pending prompts in memory until claimed or until the five-minute reservation expires. A card's in-memory feed holds up to 64 recent entries and 24,000 characters in total. Long paragraphs are truncated. Reopening a card more than five minutes after completion or after a service restart restores only historical metrics. Usage records omit prompts, commentary, command text and final replies. If the host caches old tool definitions, start a new conversation to refresh them. Older tasks keep their existing history.
 
 Clients without MCP Apps, including the agy CLI, continue to call `codex_exec` in one step using arguments like these.
 
 ```json
 {
-  "prompt": "Compare the two evaluation reports in results/. Explain which metrics changed and point to the supporting files.",
+  "prompt": "Compare the two evaluation reports in results/. Explain which metrics changed and point to the supporting files. Leave all files unchanged.",
   "effort": "max",
   "writes": []
 }
 ```
 
-The plugin passes `prompt` through standard input without adding instructions or forwarding the full Antigravity chat. Each call returns the final Codex reply, with a separate notice for command issues. Actual delegations use your Codex account and can consume quota.
+The plugin passes `prompt` through standard input without adding instructions or forwarding the full Antigravity chat. Each call returns the final Codex reply. Command counts and exit codes appear in the details. Actual delegations use your Codex account and can consume quota.
 
 ## Parallel tasks and individual results
+
+### Reusing Codex threads
+
+Each project directory and verified Antigravity root conversation, including its child conversations, shares a [thread pool](src/threads.mjs). The first delegation starts the main thread. Later calls resume it by ID, even after a plugin restart. Include any decisions that were only discussed in Antigravity.
+
+When the main thread is busy, AgyDex reuses an idle parallel thread before creating another. Each has its own history and returns its answer asynchronously. Default calls prefer the main thread again once it is free. The scheduler assigns threads after checking write conflicts and capacity. An early reply keeps the thread and write claims reserved until the CLI exits.
+
+| Optional `codex_exec` argument `continuation` | Behavior |
+| --- | --- |
+| Omitted | Select a thread automatically. |
+| Previous AgyDex `callId` | Wait for that thread and resume its latest state. Only valid calls in the same conversation and project are eligible. |
+| `"ephemeral"` | Run an isolated task without changing a saved thread. |
+| `"fresh"` | Start with empty context. Replace the selected thread once the first turn completes. |
+
+Changing `writes` between review and implementation keeps the same thread. If an older thread saved a read-only sandbox and the current command omits the sandbox option, AgyDex uses `codex exec fork` once to inherit the history with project defaults. Calls without verified conversation identity are ephemeral. If the CLI explicitly reports a missing local thread before execution, automatic routing starts a new one once. Explicit follow-ups report the missing thread instead.
+
+### Write scope and concurrency
 
 Under 运行策略 → 并发上限, set the maximum number of simultaneous CLIs to 1–16. The default is **3** across servers sharing this local user's state directory. Up to 64 more jobs can wait. Lowering the cap leaves running processes alone. The dashboard shows why tasks are waiting and for how long. Queued jobs do not count towards usage.
 
@@ -163,7 +215,9 @@ Set `writes` on `codex_exec` after preparing the desktop card. Include the same 
 | --- | --- |
 | Omitted | Reserve all project writes. Use this when the scope is uncertain. Older callers get this behavior automatically. |
 | `["src/parser.mjs","test/parser.test.mjs"]` | Claim up to 32 project-relative files or directories. Equal or nested paths serialize. Disjoint writes may overlap. |
-| `[]` | Run with `--sandbox read-only`, including alongside writers. Conflicting sandbox options prevent launch. |
+| `[]` | Declare that the task will write no files. It takes no write locks and can run alongside writers. Explicitly ask Codex to leave files unchanged in the prompt. |
+
+`writes` only controls scheduling. AgyDex leaves CLI sandbox options unchanged, so a task declaring `[]` may still have write access. To enforce read-only access for every task using a command, add `--sandbox read-only` to that command explicitly.
 
 The [scheduler](src/scheduler.mjs) gives priority to earlier conflicting writers and lets independent work use spare slots. The declarations coordinate jobs. Actual permissions follow the CLI sandbox. Undeclared files and changes made outside AgyDex remain unprotected. Wait for producers to finish before reading their outputs. Omit `writes` for a custom command that redirects output to a file or changes working directories.
 
@@ -183,7 +237,7 @@ node dist/server.cjs receipts $conversationId --follow
 
 Each line is one JSON object with `task`, `step`, `at` and `result`. Follow mode replays existing receipts and emits each task ID once until Ctrl+C. Only this explicit command reads the requested session's local notification log. The parser supports the format observed in agy 1.6.5. Missing or truncated logs and host format changes can affect results. Output may contain sensitive replies.
 
-**Command status** · When all observed commands exit nonzero, the response includes `command_failed` and an MCP error flag. Mixed outcomes and unknown exit codes yield `warning`. Review the counts and the reply for intentional nonzero exits and successful retries. The same rules apply when displaying historical records with command counts. On early delivery, `cliExited` is `false` and a clean response has status `returned`. Check the final record after process exit.
+**Task status** · A successful Codex exit shows as completed. An early reply shows as delivered with `cliExited` set to `false` and status `returned` until the process exits. Expand a card or history entry to see command counts and recorded exit codes. Nonzero or missing command exit codes do not change the task status. This also applies to historical records.
 
 ## What runs
 
@@ -192,12 +246,13 @@ In **运行策略**, choose a Codex model, effort, and session policy, then clic
 AgyDex fills in the selected model and effective effort in the command template.
 
 ```text
-codex exec --model {model} --effort {effort} --no-read-memories --disable apps --disable plugins --ephemeral --skip-git-repo-check
+codex exec --model {model} --effort {effort} --no-read-memories --disable apps --disable plugins --skip-git-repo-check
 ```
 
 - **Reasoning** · In automatic mode, the main model requests `xhigh` or `max` and the session policy below applies. A fixed effort overrides the caller's suggestion. History still groups calls by conversation.
-- **Context** · Each default invocation starts an ephemeral session, skips saved Codex memories, and disables Codex Apps and Plugins. Codex can still load its own configuration, workspace instructions, and independently configured MCP servers. Include relevant details or file paths for follow-ups.
-- **Long tasks** · [AgyDex](mcp_config.json) sets `bridge.timeoutSeconds` to `-1`. This disables Antigravity’s connection and tool call timeouts for this MCP server. Tasks can run past three minutes and you can still cancel them manually. Restart Antigravity after upgrading to load the new configuration.
+- **Context** · New threads skip saved Codex memories and disable Apps and Plugins by default. Resume and fork omit the new-prompt memory flags. The old default template migrates automatically. A custom `--ephemeral` flag still takes priority. Commands with a custom working directory, output file, remote endpoint or manual thread selection skip automatic reuse.
+- **Local history** · Codex CLI stores resumable conversations locally. AgyDex keeps only thread mappings, read-only flags and cumulative usage in `threads/`. Choose 每次使用临时会话 in 运行策略 → Codex 上下文 for isolated calls. Existing history stays on disk. Earlier ephemeral tasks cannot be restored.
+- **Long tasks** · [AgyDex](mcp_config.json) sets `bridge.timeoutSeconds` to `-1`. This disables Antigravity’s connection and tool call timeouts for this MCP server. Tasks can run past three minutes and you can still cancel them manually. Restart Antigravity only after replacing the MCP configuration during a full upgrade.
 - **Permissions** · Enable only projects you trust. Codex may change files in the working tree. The default template leaves sandbox, approval, and network behavior to Codex CLI. A project switch does not grant SSH access. Noninteractive operations that require approval may fail.
 
 | Session policy in automatic mode | Behavior |
@@ -210,21 +265,34 @@ Conversation mode applies when no policy is set. Upgrades preserve saved choices
 
 ## Dashboard
 
-| Sidebar tab | Purpose |
-| --- | --- |
-| 用量概览 | See active tasks across all projects. Filter usage by date and project folder name. Account quota covers all clients. |
-| 调用记录 | Filter and expand Antigravity conversations to inspect calls, model, duration, tokens, and effort. |
-| 项目权限 | Enable or disable delegation for each local Antigravity project. |
-| 调用设置 | Edit the tool description and command template. The theme follows Antigravity by default. Turn off syncing to pick light or dark, then click 保存设置. |
-| 运行策略 | Check CLI version and login status. Choose the model, reasoning effort and session policy. |
+In 调用记录 (Call history), expand a conversation with 展开 and select 详情 for the thread, token count and command status of one call. The screenshot uses sample data.
 
-**Live tasks** · Click a task to expand the matching call. If the conversation is unknown, the dashboard shows only that call. Each tab keeps its own date range. Incremental updates preserve collapsed groups and show activity, command counts, and elapsed time. A progress bar appears only when the CLI emits structured plan steps with completion states. It counts finished steps in the current plan, which can change. Progress tracking leaves the prompt untouched and makes no requests to the model.
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="assets/sessions-dark.png">
+    <img src="assets/sessions-light.png" width="880" alt="An expanded conversation with two calls, between two collapsed conversations.">
+  </picture>
+</p>
+
+| Dashboard tab | Purpose |
+| --- | --- |
+| 用量概览 | See running and queued tasks across projects. The task list hides when idle. Filter usage by date and project, then switch between recent calls and conversations. |
+| 调用记录 | Filter by project, conversation, date and status. Expand calls to inspect the model, duration, tokens and effort. |
+| 项目权限 | Enable or disable delegation for each local Antigravity project. |
+| 运行策略 | Check the CLI version, path and login status. Choose the model, reasoning effort and thread policy. |
+| 插件设置 | Check and install GitHub releases, preview themes, adjust reminders and edit the tool description and command template. Click 保存设置 to save preferences. |
+
+运行环境 shows the detected CLI version. Expand CLI 路径 to see how AgyDex located the CLI and its full path. Automatic detection works for most installations. To choose among multiple installations, set `codexPath` in `~/.gemini/config/codex-bridge.json` to the absolute path of the executable. Antigravity uses the fixed MCP tool name `codex_exec` for background delegations.
+
+In narrow windows, open 更多 to reach permissions, settings and policy. Each tab keeps its own filters. Opening 全部调用 from the overview carries the selected project and date range into the history.
+
+**Live tasks** · Click a task name to open its call, or the arrow to inspect activity and command counts. If the conversation is unknown, the dashboard shows only that call. Incremental updates preserve collapsed groups. A progress bar appears only when the CLI emits structured plan steps with completion states. It counts finished steps in the current plan, which can change. Progress tracking leaves the prompt untouched and makes no requests to the model.
 
 **Timeline** · Visible usage and history tabs poll for changes every second. Call numbers distinguish concurrent tasks in one conversation. Click a name to highlight the matching record. Narrow views retain task status. Expand a call for measured stages such as launch, command execution, file changes and finalization. Stages can overlap. Each record retains launch and the latest 47 stages, with an omission count. Commands with event IDs are deduplicated. Totals distinguish success, nonzero exits and unknown exit codes. Individual commands can fail even if the overall task completes.
 
-**Time reminders** · In 调用设置, set or disable the elapsed and quiet-time thresholds independently. Defaults are 15 minutes of runtime and 3 minutes without a new CLI event. The panel shows both reminders. Task cards also show the inactivity notice. These reminders never interrupt execution. New events clear the inactivity notice. Earlier records and commands without JSON events lack stage data and exit codes. Elapsed time alone never triggers an inactivity warning.
+**Time reminders** · In 插件设置, set or disable the elapsed and quiet-time thresholds independently. Defaults are 15 minutes of runtime and 3 minutes without a new CLI event. The panel shows both reminders. Task cards also show the inactivity notice. These reminders never interrupt execution. New events clear the inactivity notice. Earlier records and commands without JSON events lack stage data and exit codes. Elapsed time alone never triggers an inactivity warning.
 
-**Conversations** · Calls from a verified root conversation share a group. Each execution counts once, even when resuming a Codex thread or copying a record. Older and unidentified calls remain separate and count toward totals. Grouping leaves ephemeral Codex contexts isolated.
+**Conversations** · Calls from a verified root conversation share a group. Expand a card or history row to see which thread was selected and how. For resume and fork, AgyDex subtracts the previous usage snapshot from the CLI's cumulative counters. Each execution counts once, even if a record is copied. Older and unidentified calls still count toward totals.
 
 **Caller names** · Active tasks and recent calls show the Antigravity conversation that invoked Codex. A child call shows its own name and lists the root in its details. Grouping and conversation effort still use the root. Older records with only a root ID show the root name. Set a local alias in 调用记录 to override the name, then clear and save it to restore the original.
 
@@ -232,7 +300,7 @@ The dashboard checks both local Antigravity indices. Without a title or alias, i
 
 The tool description helps the main model decide when to delegate. AgyDex never adds it to the prompt sent to Codex CLI. The [command editor](src/settings.mjs) takes one `codex exec` command with exactly one `--model {model}` and one `--effort {effort}`. Arguments are passed directly without a shell. Changes apply to subsequent calls.
 
-The overview card shows total, input, and output tokens in units of 100 million (亿) for the selected project and period. Hover over a number for its exact value. The trend chart and call history keep full token counts. Input includes cached tokens. Total equals input plus output. Older records with only a total still count toward the sum. A dash means the breakdown is unavailable. Account quota covers all clients and prioritizes the weekly window.
+The overview uses exact counts for small values and scales larger ones by 10,000 (万) or 100 million (亿). Click the info button for exact totals and coverage, or select a bar for its interval. Input includes cached tokens. Total equals input plus output. Older records with only a total still count toward the sum. A dash means the breakdown is unavailable. Account quota covers all clients and prioritizes the weekly window. Click the top-right indicator to check the reset time or refresh the quota.
 
 By default, AgyDex appends `--json` and reads the reply and usage directly from CLI events without creating a temporary reply file. Once a complete message marked `final_answer` is followed by a successful `turn.completed`, AgyDex returns the reply through the original `codex_exec` call. The card header stops timing at handoff. Expand the timeline to see background cleanup and total process time. Antigravity schedules delivery to the main model separately.
 
@@ -283,7 +351,7 @@ The test checks a single calculation against tool events, the reply, and the ins
 
 The script reports delegation, a correct standalone answer, and an exact response separately. Append `--strict` to fail on any extra text. There are no automatic retries.
 
-The [MCP server](src/server.mjs) connects the [Antigravity hook](hooks.json), [project matching](src/projects.mjs), and [CLI runner](src/run.mjs). The [dashboard](ui/) is bundled alongside the server by [build.mjs](build.mjs). After editing the source, rebuild before running [tests](test/) because the integration tests load the compiled server. Repeat the installation step to update the local plugin.
+The [MCP server](src/server.mjs) connects the [Antigravity hook](hooks.json), [project matching](src/projects.mjs), and [CLI runner](src/run.mjs). The [dashboard](ui/) is bundled alongside the server by [build.mjs](build.mjs). After editing the source, rebuild before running [tests](test/) because the integration tests load the compiled server. Use the [hot update script](scripts/hot-update.ps1) for compatible local upgrades.
 
 ## License
 

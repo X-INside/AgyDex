@@ -15,6 +15,7 @@ import { cancelAll, runTask } from './run.mjs';
 import { dashboard } from './dashboard.mjs';
 import { registerCards,ticket } from './cards.mjs';
 import { writesInput } from './resources.mjs';
+import { continuationInput } from './threads.mjs';
 import { readReceipts } from './receipts.mjs';
 import metadata from '../plugin.json' with {type: 'json'};
 
@@ -27,10 +28,10 @@ function disconnect() {
 }
 // PreToolUse supplies project and bridge_context after tool selection.
 const hostFields={project:z.string().optional(),bridge_context:z.string().optional()};
-const execFields={model:modelId.optional(),effort:effortValue.optional(),writes:writesInput,...hostFields};
+const execFields={model:modelId.optional(),effort:effortValue.optional(),writes:writesInput,continuation:continuationInput,...hostFields};
 const execInput=z.object({prompt:z.string(),...execFields}).strict();
 const cardInput=z.object({card:ticket,...execFields}).strict();
-let inline=false;
+let inline=false,updateToolRegistration;
 function execDescription(settings) {
   return inline?'First prepare one codex_card with the prompt. Call codex_exec with its card immediately. The final answer returns automatically in the background.\n\n'+settings.description:settings.description;
 }
@@ -38,7 +39,7 @@ function toolSchema({model,effortMode}) {
   const effort=effortMode==='auto'?level:z.enum([...new Set([effortMode,...LEVELS])]).optional()
     .describe('AgyDex will use the fixed effort '+effortMode+'.');
   const task=inline?{card:ticket.describe('One-use card from codex_card.')}:{prompt:z.string()};
-  return z.object({...task,model:z.literal(model).optional(),effort,writes:writesInput}).passthrough();
+  return z.object({...task,model:z.literal(model).optional(),effort,writes:writesInput,continuation:continuationInput}).passthrough();
 }
 
 function response(data) {
@@ -65,7 +66,7 @@ async function doctor(args,local=false) {
   const settings=readSettings();
   const auto=settings.effortMode==='auto',perCall=auto&&settings.identityMode==='call';
   const report={plugin:metadata.version,model:settings.model,max_concurrent:settings.maxConcurrent,allowed_efforts:auto?LEVELS:[settings.effortMode],
-    minimum_effort:auto?(perCall?'xhigh':'max'):settings.effortMode,identity_mode:settings.identityMode,
+    minimum_effort:auto?(perCall?'xhigh':'max'):settings.effortMode,identity_mode:settings.identityMode,thread_mode:settings.threadMode,
     downgrade_allowed:perCall,identity_source:'unverified',scope:'unavailable',enabled:false,ready:false};
   try {
     if(settings.invalid) throw Error('请检查 AgyDex 调用设置。');
@@ -110,7 +111,7 @@ const execTool=server.registerTool('codex_exec',{
     callId=live.callId;
     if(!selected.enabled) throw Error(offMessage);
     return runTask({cli:locate(readConfig()),project:selected,prompt,effort:args.effort,model:args.model,context,
-      writes:args.writes,authorize:scope.authorize,signal,live});
+      writes:args.writes,continuation:args.continuation,authorize:scope.authorize,signal,live});
   };
   let result;
   try {result=inline?await cards.execute(scope,args.card,signal,run):await run(args.prompt);}
@@ -119,22 +120,17 @@ const execTool=server.registerTool('codex_exec',{
     return {isError:true,content:[{type:'text',text:error.message}],
       structuredContent:{callId,status:signal.aborted?'cancelled':'failed'}};
   }
-  const {answer,status,commandStats,cliExited}=result;
-  const content=[{type:'text',text:answer}];
-  if(status==='command_failed'||status==='warning') {
-    const {succeeded,failed,unknown}=commandStats;
-    content.push({type:'text',text:'AgyDex #'+callId.slice(0,8)+' · 请核对命令结果。成功 '+succeeded+
-      '，非零退出 '+failed+'，退出码未知 '+unknown+'。请勿自动重复执行。'});
-  }
-  return {content,structuredContent:{callId,cliExited,commandStats,status:!cliExited&&status==='completed'?'returned':status},
-    ...(status==='command_failed'?{isError:true}:{})};
+  // A resolved call carries Codex's reply. Command diagnostics belong to the
+  // detail views, and never turn a successful handoff into an MCP error.
+  const {answer,cliExited}=result;
+  return {content:[{type:'text',text:answer}],structuredContent:{callId,cliExited,status:cliExited?'completed':'returned'}};
 });
 
 // Negotiate before the first tools/list. Headless clients keep the original
 // one-call schema. A long-running inline tool is only rendered on completion.
 server.server.oninitialized=()=>{
   inline=!!server.server.getClientCapabilities()?.extensions?.['io.modelcontextprotocol/ui'];
-  cardTool.enabled=reader.enabled=answerTool.enabled=inline;
+  cardTool.enabled=reader.enabled=answerTool.enabled=updateToolRegistration.enabled=inline;
   execTool.inputSchema=toolSchema(advertised);
   execTool.description=execDescription(advertised);
 };
@@ -162,7 +158,7 @@ async function main() {
     if(schemaChanged||execTool.description!==description) execTool.update({description});
     advertised=settings;
   }
-  dashboard(server,updateTool);
+  updateToolRegistration=dashboard(server,updateTool);
   // The global sidebar and project sessions may use distinct MCP processes.
   fs.watchFile(settingsFile(),{persistent:false,interval:1000},()=>{
     try {updateTool(readSettings());} catch { /* A busy file will be read on the next call. */ }

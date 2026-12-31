@@ -106,6 +106,10 @@ test('tickets are one-use, short lived and bound to arguments, tool and root',()
   assert.equal(consumeContext(root,'doctor',get(),dir,tick),null);
   assert.equal(consumeContext(home,'exec',get(),dir,tick),null);
   assert.equal(consumeContext(root,'exec',{...get(),prompt:'mutated'},dir,tick),null);
+  assert.equal(consumeContext(root,'exec',{...get(),continuation:'fresh'},dir,tick),null);
+  e.toolCall.args.continuation='ephemeral';
+  assert.equal(consumeContext(root,'exec',{...get(),continuation:undefined},dir,tick),null);
+  assert.ok(consumeContext(root,'exec',get(),dir,tick));
   assert.equal(consumeContext(root,'exec',get(),dir,tick+301000),null);
   assert.equal(consumeContext(root,'exec',{...get(),bridge_context:'../../file'},dir,tick),null);
 });

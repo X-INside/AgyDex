@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import {meter,createHistoryReader,history} from '../src/usage.mjs';
+import {meter,createHistoryReader,history,cardHistory} from '../src/usage.mjs';
 import {track} from '../src/activity.mjs';
 import {commandSummary,reminders,replyStatus} from '../ui/timeline.mjs';
 import {checkResponse} from '../scripts/check-response.mjs';
@@ -58,7 +58,7 @@ test('completed timelines load on demand, retain totals across truncation and in
   assert.equal(row.timeline,undefined);
   assert.equal(row.hasTimeline,true);
   assert.equal(row.commands,72);
-  assert.equal(row.status,'warning');
+  assert.equal(row.status,'completed');
   assert.deepEqual(row.commandStats,{succeeded:70,failed:1,unknown:1});
   assert.equal(commandSummary(row),'命令 72 条 · 成功 70 · 非零退出 1 · 退出码未知 1');
   const {timeline}=read({callId:row.id});
@@ -70,12 +70,12 @@ test('completed timelines load on demand, retain totals across truncation and in
   assert.doesNotMatch(fs.readFileSync(path.join(dir,'usage',row.id+'.json'),'utf8'),/private/);
 });
 
-test('an unanswered command, nonzero exits and old success rows cannot masquerade as clean finishes',t=>{
+test('command diagnostics do not override handoff or completion, including on historical cards',t=>{
   const dir=scratch(t);
   const start=Date.now();
-  for(const [i,[codes,status,label]] of [
-    [[-1],'command_failed','命令失败'],[[7,0],'warning','需核对'],[[null],'warning','需核对'],
-    [['open'],'warning','需核对'],[[0],'completed','已回传'],[[],'completed','已回传'],
+  for(const [i,[codes,legacy]] of [
+    [[-1],'command_failed'],[[7,0],'warning'],[[null],'warning'],
+    [['open'],'warning'],[[0],'completed'],[[],'completed'],
   ].entries()) {
     const job=meter(dir,'example','exec',selection,start+i);
     for(const [id,code] of codes.entries()) {
@@ -83,16 +83,40 @@ test('an unanswered command, nonzero exits and old success rows cannot masquerad
       if(code!=='open') job.event(item('completed',id,code));
     }
     job.event({type:'turn.completed'},true);
-    assert.equal(job.outcome().status,status);
-    assert.equal(replyStatus(history(dir).rows[0]),label);
+    const live=history(dir).rows[0];
+    assert.equal(live.status,'running');
+    assert.equal(replyStatus(live),'已回传');
     job.finish('completed');
     const row=history(dir).rows[0];
-    assert.equal(row.status,status);
+    assert.equal(row.status,'completed');
+    assert.equal(row.commands,codes.length);
+    if(codes.length) assert.deepEqual(row.commandStats,{
+      succeeded:codes.filter(c=>c===0).length,
+      failed:codes.filter(c=>Number.isInteger(c)&&c!==0).length,
+      unknown:codes.filter(c=>!Number.isInteger(c)).length
+    });
     const file=path.join(dir,'usage',row.id+'.json');
-    const old={...JSON.parse(fs.readFileSync(file)),status:'completed'};
-    fs.writeFileSync(file,JSON.stringify(old));
-    assert.equal(history(dir).rows[0].status,status);
-    assert.equal(JSON.parse(fs.readFileSync(file)).status,'completed');
+    const saved=JSON.parse(fs.readFileSync(file));
+    assert.equal(saved.status,'completed');
+    const old=JSON.stringify({...saved,status:legacy});
+    fs.writeFileSync(file,old);
+    for(const restored of [history(dir).rows[0],cardHistory(row.id,dir)]) {
+      assert.equal(restored.status,'completed');
+      assert.deepEqual(restored.commandStats,row.commandStats);
+    }
+    assert.equal(fs.readFileSync(file,'utf8'),old);
+  }
+});
+
+test('abnormal CLI exits retain their own status independently of child commands',t=>{
+  const dir=scratch(t);
+  for(const status of ['failed','cancelled','timeout','interrupted']) {
+    const job=meter(dir,'example','exec',selection,Date.now());
+    job.event(item('completed','child',1));
+    job.finish(status);
+    const row=history(dir).rows.find(r=>r.status===status);
+    assert.equal(row?.commandStats.failed,1);
+    assert.equal(cardHistory(row.id,dir).status,status);
   }
 });
 

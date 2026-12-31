@@ -66,12 +66,12 @@ async function setup(t,maxConcurrent=3) {
       const r=await call('codex_bridge_switch',{id,revision:p.revision,enabled});
       assert.equal(r.structuredContent.projects[0].enabled,enabled);
     };
-    async function launch(spec,writes,conversation=session) {
+    async function launch(spec,writes,conversation=session,continuation) {
       const prompt=JSON.stringify(spec);
       const prepared=inline?await call('codex_card',signed('card',{title:spec.name,prompt},conversation)):null;
       assert.ok(!prepared?.isError,prepared?.content[0]?.text);
       const {card,view}=prepared?.structuredContent||{};
-      const args=signed('exec',{...(inline?{card}:{prompt}),effort:'xhigh',...(writes===undefined?{}:{writes})},conversation);
+      const args=signed('exec',{...(inline?{card}:{prompt}),effort:'xhigh',...(writes===undefined?{}:{writes}),continuation},conversation);
       const ctrl=new AbortController();
       const result=call('codex_exec',args,ctrl.signal).catch(e=>({isError:true,transport:e.message}));
       return {view,prepared,result,cancel:()=>ctrl.abort()};
@@ -91,6 +91,69 @@ async function setup(t,maxConcurrent=3) {
   await a.enable(true);
   return {a,open,openGate,start,get,exists,dir,project,session,limit,home};
 }
+
+test('shared thread pool grows on actual overlap, reuses idle lanes and waits for a pinned call across servers',async t=>{
+  const {a,open,openGate,exists,get,start,session,dir}=await setup(t);
+  const b=await open(false);
+  const first=await a.launch({name:'main',gate:'busy'},[]);
+  await start('main');
+  const second=await b.launch({name:'other'},[]);
+  const ref=(await second.result).structuredContent.callId;
+  const record=name=>get(name+'.started');
+  const main=record('main').thread,other=record('other').thread;
+  assert.ok(!record('main').argv.includes('--sandbox')&&!record('other').argv.includes('--sandbox'));
+  assert.notEqual(main,other);
+  await until(()=>!fs.existsSync(path.join(dir,'queue',ref+'.json')),'parallel CLI must exit');
+  const third=await a.launch({name:'again',gate:'busy2'},['result.txt']);
+  await start('again');
+  assert.equal(record('again').thread,other);
+  assert.equal((await a.state(third)).lane,1);
+  assert.equal((await a.state(third)).route,'resume');
+  const pinned=await a.launch({name:'pinned'},[],session,ref);
+  await a.status(pinned,'queued');
+  assert.equal((await a.state(pinned)).queueReason,'thread');
+  const stranger=await b.launch({name:'stranger'},[],randomUUID(),ref);
+  assert.ok((await stranger.result).isError);
+  assert.ok(!exists('stranger.started'));
+  const isolated=await b.launch({name:'isolated'},[],session,'ephemeral');
+  assert.equal((await isolated.result).content[0].text,'answer isolated');
+  assert.ok(record('isolated').argv.includes('--ephemeral'));
+  openGate('busy');
+  await first.result;
+  await a.status(first,'completed');
+  assert.ok(!exists('pinned.started'));
+  const back=await b.launch({name:'back'},['another.txt']);
+  assert.equal((await back.result).content[0].text,'answer back');
+  assert.equal(record('back').thread,main);
+  openGate('busy2');
+  await third.result;
+  assert.equal((await pinned.result).content[0].text,'answer pinned');
+  assert.equal(record('pinned').thread,other);
+  await a.status(pinned,'completed');
+  const history=await a.stats('history');
+  assert.equal(history.rows.length,6);
+  assert.equal(fs.readdirSync(path.join(dir,'threads')).length,2);
+  for(const raw of [JSON.stringify(history),JSON.stringify(await a.state(pinned))]) {
+    assert.ok(!raw.includes(main)&&!raw.includes(other));
+    assert.doesNotMatch(raw,/"pool"|"origin"/);
+  }
+});
+
+test('a rapid follow-up during CLI shutdown waits for the original thread without blocking unrelated work',async t=>{
+  const {a,open,openGate,exists,get}=await setup(t);
+  const b=await open(false);
+  const early=await a.launch({name:'early',tail:'exit'},[]);
+  assert.equal((await early.result).structuredContent.cliExited,false);
+  const follow=await a.launch({name:'follow'},[]);
+  await a.status(follow,'queued');
+  assert.equal((await a.state(follow)).queueReason,'thread');
+  const independent=await b.launch({name:'unrelated'},[],randomUUID());
+  assert.equal((await independent.result).content[0].text,'answer unrelated');
+  assert.equal(exists('follow.started'),false);
+  openGate('exit');
+  assert.equal((await follow.result).content[0].text,'answer follow');
+  assert.equal(get('follow.started').thread,get('early.started').thread);
+});
 
 test('hot update pins cards, replies and write locks across versions and rollback',async t=>{
   const {a,home,open,dir,start,openGate,exists,get}=await setup(t);
@@ -228,6 +291,9 @@ test('independent MCP processes serialize unknown and same-file writers through 
   await Promise.all([second.result,legacy.result]);
   assert.equal(get('second.started').value,1);
   assert.equal(get('legacy.started').value,2);
+  assert.equal(get('first.started').thread,get('second.started').thread);
+  assert.equal(get('first.started').thread,get('legacy.started').thread);
+  assert.notEqual(get('first.started').thread,get('other.started').thread);
   assert.equal(get('counter'),3);
 });
 
@@ -259,7 +325,7 @@ test('global capacity, queue cancellation, live changes to limits and revocation
   assert.equal((await b.stats('history')).rows.length,2);
 });
 
-test('each answer remains separate on close completions and command failures are visible',async t=>{
+test('each answer remains separate and command failures stay in card details',async t=>{
   const {a,start,openGate,dir}=await setup(t);
   const jobs=await Promise.all([[0],[-1],[1,0]].map((codes,i)=>a.launch({name:'private'+i,codes,gate:'go'},['private'+i])));
   await Promise.all(jobs.map((_,i)=>start('private'+i)));
@@ -267,14 +333,15 @@ test('each answer remains separate on close completions and command failures are
   const responses=await Promise.all(jobs.map(j=>j.result));
   assert.equal(new Set(responses.map(r=>r.structuredContent.callId)).size,3);
   for(const [i,j] of jobs.entries()) {
-    const expected=['completed','command_failed','warning'][i];
-    await a.status(j,expected);
+    await a.status(j,'completed');
     const response=responses[i];
-    assert.equal(response.content[0].text,'answer private'+i);
-    assert.equal(!!response.isError,i===1);
+    assert.deepEqual(response.content,[{type:'text',text:'answer private'+i}]);
+    assert.ok(!response.isError);
     assert.equal(response.structuredContent.callId,j.prepared.structuredContent.callId);
-    if(i) assert.equal(response.structuredContent.status,expected);
+    assert.equal(response.structuredContent.status,response.structuredContent.cliExited?'completed':'returned');
+    assert.equal(response.structuredContent.commandStats,undefined);
     const state=await a.state(j);
+    assert.deepEqual(state.commandStats,{succeeded:i===1?0:1,failed:i?1:0,unknown:0});
     assert.doesNotMatch(JSON.stringify(state),/answer|private/);
     const result=await a.call('codex_card_result',{view:j.view,key:j.prepared._meta.resultKey});
     assert.equal(result.structuredContent.answer,'answer private'+i);

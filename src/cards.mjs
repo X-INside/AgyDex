@@ -28,8 +28,8 @@ function owner({selected,context,projectId,workspace}) {
   if(!context?.session) throw Error('无法验证卡片所属会话，请检查 AgyDex 的 PreToolUse 钩子。');
   return digest(JSON.stringify([context.session,context.caller,projectId,workspace,key(selected.root)]));
 }
-function snapshot({status,start,end,replyAt,queuedAt,queueReason,model,effort,activity,plan,commands,commandStats,timeline,tokens,total,lastEventAt}) {
-  return structuredClone({status,start,end,replyAt,queuedAt,queueReason,model,effort,activity,plan,commands,commandStats,timeline,tokens,total,lastEventAt});
+function snapshot({status,start,end,replyAt,queuedAt,queueReason,model,effort,route,lane,activity,plan,commands,commandStats,timeline,tokens,total,lastEventAt}) {
+  return structuredClone({status,start,end,replyAt,queuedAt,queueReason,model,effort,route,lane,activity,plan,commands,commandStats,timeline,tokens,total,lastEventAt});
 }
 
 // The prompt lives in the host's original tool input. A single in-memory copy
@@ -162,7 +162,7 @@ export function registerCards(server,current,hostFields,connection) {
     const args=z.object({...input,...hostFields}).strict().parse(raw);
     const scope=await current(args,'card');
     const {view,card,callId,resultKey}=cards.prepare(scope,args.prompt);
-    return {content:[{type:'text',text:'Call codex_exec now with card="'+card+'".'}],
+    return {content:[{type:'text',text:'Call codex_exec now with card="'+card+'". Save callId="'+callId+'" for later follow-ups.'}],
       structuredContent:{card,view,callId},_meta:{resultKey}};
   });
   const reader=registerAppTool(server,'codex_card_progress',{

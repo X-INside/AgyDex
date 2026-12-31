@@ -18,7 +18,7 @@ test('new and pre-policy settings use conversation mode while explicit choices s
   const root=fs.mkdtempSync(path.join(dir,'default-'));
   assert.equal(readSettings(root).identityMode,'session');
   assert.equal(readSettings(root).maxConcurrent,3);
-  const original=defaults.description.split('\n\nFor parallel tasks')[0];
+  const original=defaultDescription({...defaults,threadMode:'ephemeral'}).split('\n\nFor parallel tasks')[0];
   fs.writeFileSync(settingsFile(root),JSON.stringify({description:original,command:defaults.command}));
   assert.equal(readSettings(root).description,defaults.description);
   assert.equal(readSettings(root).maxConcurrent,3);
@@ -58,7 +58,7 @@ test('custom user command is used at runtime, independent of description and pro
   saveSettings({...defaults,revision:custom.revision},dir);
   const actual=JSON.parse((await run('xhigh')).answer);
   assert.equal(actual.args[4],'max');
-  assert.ok(actual.args.includes('--ephemeral'));
+  assert.ok(!actual.args.includes('--ephemeral'));
   fs.writeFileSync(settingsFile(dir),'malformed');
   await assert.rejects(run('max'),/调用设置/);
   const bad=readSettings(dir);
@@ -78,7 +78,7 @@ test('custom commands preserve explicit output flags and stdout',async()=>{
       assert.equal(events.at(-1).type,'turn.completed');
       payload=events.find(e=>e.type==='item.completed').item.text;
     }
-    assert.deepEqual(JSON.parse(payload).args,['exec','--model','gpt-6.3-astra','--effort','max',...flags]);
+    assert.deepEqual(JSON.parse(payload).args,['exec','--model','gpt-6.3-astra','--effort','max',...flags,'--ephemeral']);
   }
 });
 

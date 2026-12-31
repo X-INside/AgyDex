@@ -15,14 +15,22 @@ function originalDescription({model,effortMode,identityMode}) {
     'Model: '+model+'. '+choice
   ].join('\n\n');
 }
-export function defaultDescription(options) {
+function oldDescription(options) {
   return originalDescription(options)+'\n\nFor parallel tasks, declare all project-relative outputs in writes and keep each prompt within those paths. '+
     'Use [] for read-only tasks or omit writes to reserve the project. Report every returned task separately, even if several notifications arrive together. Check command failures before claiming success.';
 }
+export function defaultDescription(options) {
+  const text=oldDescription(options);
+  if(options.threadMode==='ephemeral') return text;
+  return text.replace('in an isolated context.',
+    'with a persistent thread per verified conversation and project. Parallel calls may use separate threads. '+
+    'For a specific follow-up, pass its AgyDex callId as continuation. Use continuation="ephemeral" for isolated reviews.');
+}
+const oldCommand='codex exec --model {model} --effort {effort} --no-read-memories --disable apps --disable plugins --ephemeral --skip-git-repo-check';
 const base=preferences.parse({});
 export const defaults=Object.freeze({
   ...base,description:defaultDescription(base),
-  command:'codex exec --model {model} --effort {effort} --no-read-memories --disable apps --disable plugins --ephemeral --skip-git-repo-check'
+  command:oldCommand.replace(' --ephemeral','')
 });
 
 // Split argv without evaluating a shell. Backslashes in Windows paths are literal.
@@ -72,9 +80,11 @@ function validate(input) {
   const options=preferences.parse(input);
   const normalized=description.replaceAll('\r\n','\n');
   const strict={...options,identityMode:'strict'};
-  const legacy=normalized===originalDescription(options)||input.identityMode===undefined&&
-    [defaultDescription(strict),originalDescription(strict)].includes(normalized);
-  return {...options,description:legacy?defaultDescription(options):normalized,command:command.trim()};
+  const legacy=[originalDescription(options),oldDescription(options)].includes(normalized)||
+    input.identityMode===undefined&&[defaultDescription(strict),oldDescription(strict),originalDescription(strict)].includes(normalized);
+  // Upgrade only the exact shipped template. A user-added --ephemeral stays authoritative.
+  const template=input.threadMode===undefined&&command.trim()===oldCommand?defaults.command:command.trim();
+  return {...options,description:legacy?defaultDescription(options):normalized,command:template};
 }
 
 export function readSettings(dir=policyDir) {

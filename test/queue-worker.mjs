@@ -16,7 +16,9 @@ async function wait(gate) {
     await sleep(12);
   }
 }
-out({type:'thread.started',thread_id:randomUUID()});
+const argv=process.argv.slice(2);
+const thread=argv.includes('resume')?argv[argv.indexOf('resume')+1]:randomUUID();
+out({type:'thread.started',thread_id:thread});
 out({type:'turn.started'});
 if(progress) {
   out({type:'item.completed',item:{type:'agent_message',phase:'commentary',id:'note',text:'我正在调用 Wolfram 工具核对计算。'}});
@@ -28,7 +30,7 @@ if(progress) {
   out({type:'item.started',item:{type:'command_execution',id:'0',command:'private command'}});
 }
 const value=increment?Number(fs.readFileSync('counter','utf8')):null;
-fs.writeFileSync(name+'.started',JSON.stringify({value,pid:process.pid,argv:process.argv.slice(2)}));
+fs.writeFileSync(name+'.started',JSON.stringify({value,pid:process.pid,argv,thread}));
 await wait(gate);
 if(increment) fs.writeFileSync('counter',String(value+1));
 for(const [i,code] of codes.entries()){

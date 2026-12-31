@@ -16,6 +16,8 @@ $files = @(
     'assets/tasks-running-light.png', 'assets/tasks-running-dark.png',
     'assets/tasks-reply-light.png', 'assets/tasks-reply-dark.png',
     'assets/codex-progress-light.png', 'assets/codex-progress-dark.png',
+    'assets/preferences-light.png', 'assets/preferences-dark.png',
+    'assets/sessions-light.png', 'assets/sessions-dark.png',
     'skills/delegate-codex/SKILL.md', 'scripts/hot-update.ps1', 'dist/entry.cjs', 'dist/runtime.json',
     'dist/server.cjs', 'dist/app.html', 'dist/card.html',
     'dist/THIRD-PARTY.txt', 'LICENSE', 'README.md', 'README.en.md'

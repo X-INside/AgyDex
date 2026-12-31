@@ -1,11 +1,9 @@
-import {commandLabels,commandOutcome} from './outcome.mjs';
-
 const phaseNames={starting:'启动 Codex',working:'执行任务',command_execution:'运行命令',file_change:'修改文件',
   mcp_tool_call:'调用工具',web_search:'搜索网页',finishing:'收尾'};
 const pad=n=>String(n).padStart(2,'0');
 export function replyStatus(row) {
   if(row.replyAt==null) return;
-  if(row.status==='running') return commandLabels[commandOutcome(row.commandStats)]||'已回传';
+  if(row.status==='running') return '已回传';
   if(row.status==='failed') return '收尾异常';
   if(row.status==='cancelled'||row.status==='interrupted') return '收尾中断';
 }

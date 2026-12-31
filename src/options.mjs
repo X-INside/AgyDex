@@ -13,6 +13,7 @@ export const preferences=z.object({
   model:modelId.default(MODEL),
   effortMode:z.enum(['auto',...efforts]).default('auto'),
   identityMode:z.enum(['session','strict','call']).default('session'),
+  threadMode:z.enum(['pool','ephemeral']).default('pool'),
   maxConcurrent:z.number().int().min(1).max(16).default(3),
   followTheme:z.boolean().default(true),
   theme:z.enum(['light','dark']).default('light'),

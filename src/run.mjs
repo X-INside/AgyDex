@@ -13,6 +13,7 @@ import { redact } from './redact.mjs';
 import { reserveSlot } from './scheduler.mjs';
 import { applyScope } from './resources.mjs';
 import { cliHealth } from './progress.mjs';
+import {threadRequest,openThread,threadArgs} from './threads.mjs';
 
 const windows = process.platform === 'win32';
 const active = new Set();
@@ -90,7 +91,7 @@ function diagnostics(usage) {
   };
 }
 
-export async function runTask({cli,project,prompt,effort,context,model,signal,live,writes,authorize}, dir=policyDir) {
+export async function runTask({cli,project,prompt,effort,context,model,signal,live,writes,authorize,continuation}, dir=policyDir) {
   if(project.enabled!==true) throw Error(offMessage);
   if(signal?.aborted) throw Error('Cancelled before launch.');
   const controller=new AbortController();
@@ -103,21 +104,29 @@ export async function runTask({cli,project,prompt,effort,context,model,signal,li
     slot?.release();
   };
   try {
-    const reservation=reserveSlot({id,root:project.root,writes,signal:combined,notify:live?.publish},dir);
+    const request=threadRequest({project,context,continuation},dir);
+    const reservation=reserveSlot({id,root:project.root,writes,signal:combined,notify:live?.publish,
+      pool:request.pool,pin:request.pin},dir);
     slot=reservation instanceof Promise?await reservation:reservation;
     combined.throwIfAborted();
     if(slot.queuedAt) live?.publish?.({status:'starting',queuedAt:slot.queuedAt});
     authorize?.();
     const settings=readSettings(dir);
-    if(settings.invalid) throw Error('请在 AgyDex → 调用设置 中检查并保存设置。');
+    if(settings.invalid) throw Error('调用设置无效，请在 AgyDex → 插件设置 中检查并保存。');
     const selection=await choose({root:project.root,task:prompt,effort,context,model,settings},dir,combined,slot);
     combined.throwIfAborted();
-    slot.validate();
-    authorize?.();
-    const args=applyScope(commandArgs(cli,selection,settings.command),writes);
-    combined.throwIfAborted();
-    return await execute({cli,project,prompt,selection,args,context,signal:combined,slot,dispose,idleMinutes:settings.idleMinutes,
-      live:{...live,callId:id,queuedAt:slot.queuedAt}},dir);
+    const start=Date.now();
+    const launch=(recovered=false)=>{
+      slot.validate();
+      authorize?.();
+      const args=applyScope(commandArgs(cli,selection,settings.command),writes);
+      const routing=openThread(recovered?{pool:request.pool,fresh:true}:request,slot.lane,id,settings,args,dir);
+      if(recovered) routing.route='recovered';
+      combined.throwIfAborted();
+      return execute({cli,project,prompt,selection,args,routing,start,context,signal:combined,slot,dispose,
+        recover:()=>launch(true),idleMinutes:settings.idleMinutes,live:{...live,callId:id,queuedAt:slot.queuedAt}},dir);
+    };
+    return await launch();
   } catch(error) {
     dispose();
     if(combined.aborted) throw Error('Cancelled by the client or connection closed.');
@@ -125,7 +134,7 @@ export async function runTask({cli,project,prompt,effort,context,model,signal,li
   }
 }
 
-function execute({cli,project,prompt,selection,args,context,signal,live,slot,dispose,idleMinutes},dir) {
+function execute({cli,project,prompt,selection,args,routing,start,recover,context,signal,live,slot,dispose,idleMinutes},dir) {
   // Ask Codex for a JSONL event stream so input and output tokens are reported separately.
   // A custom command that already sets --json or -o keeps the plain stdout behaviour.
   const structured=!args.some(a=>a==='--json'||a==='-o'||a==='--output-last-message'||a.startsWith('--output-last-message='));
@@ -134,13 +143,13 @@ function execute({cli,project,prompt,selection,args,context,signal,live,slot,dis
   if(structured) args.push('--json');
   const json=args.includes('--json');
   return new Promise((resolve,reject)=>{
-    const child=spawn(cli.bin,args,{cwd:project.root,env:execEnv(),stdio:['pipe','pipe','pipe'],
+    const child=spawn(cli.bin,threadArgs(args,routing),{cwd:project.root,env:execEnv(),stdio:['pipe','pipe','pipe'],
       shell:false,windowsHide:true,detached:!windows});
     live?.monitor?.(()=>cliHealth(child),idleMinutes);
-    const usage=meter(dir,project.root,'exec',selection,Date.now(),context?.session,json,context?.caller,context?.hookAt,live);
+    const usage=meter(dir,project.root,'exec',selection,start,context?.session,json,context?.caller,context?.hookAt,live,routing);
     const log=diagnostics(usage);
     let answer='',stopped='',failure='',lines='',message='',cause='',turnFailed=false;
-    let finalMessage=false,canReply=structured,replied=false,damaged=false;
+    let finalMessage=false,canReply=structured,replied=false,damaged=false,received=false;
     const stop=reason=>{
       if(stopped) return;
       stopped=reason;
@@ -148,7 +157,7 @@ function execute({cli,project,prompt,selection,args,context,signal,live,slot,dis
     };
     const abort=()=>stop('Cancelled by the client.');
     signal?.addEventListener('abort',abort,{once:true});
-    const result=answer=>({answer,...selection,callId:live.callId,cliExited:!replied,...usage.outcome()});
+    const result=answer=>({answer,...selection,callId:live.callId,cliExited:!replied});
     // Only a single successful turn with an explicit final answer can be
     // handed off before exit. Older CLIs and ambiguous streams still
     // require a successful process exit.
@@ -175,11 +184,13 @@ function execute({cli,project,prompt,selection,args,context,signal,live,slot,dis
       if(completed) {canReply=false;turnFailed=false;cause='';}
       usage.event(e,handoff);
       if(handoff) {
+        slot.returned();
         replied=true;
         resolve(result(message));
       }
     };
     child.stdout.setEncoding('utf8').on('data',s=>{
+      received=true;
       if(!structured) answer+=s;
       if(!json) return;
       lines+=s;
@@ -196,7 +207,16 @@ function execute({cli,project,prompt,selection,args,context,signal,live,slot,dis
       signal?.removeEventListener('abort',abort);
       if(lines.trim()) events(lines);
       if(structured) answer=message;
-      const detail=eventError({message:log.finish()},prompt);
+      const diagnostic=log.finish();
+      // Only recover a proven pre-turn lookup failure. Never replay a
+      // started task, an explicit continuation, or a generic CLI error.
+      const missing=routing.prior&&diagnostic===
+        `Error: thread/${routing.route}: thread/${routing.route} failed: no rollout found for thread id ${routing.prior.thread} (code -32600)`;
+      if(missing&&!routing.pinned&&!received&&!stopped&&!failure&&code===1&&!signal.aborted) {
+        try {resolve(recover());return;}
+        catch(e) {usage.finish('failed');reject(e);return;}
+      }
+      const detail=missing?'Codex 本地线程已失效，未重新执行。':eventError({message:diagnostic},prompt);
       if(structured&&damaged&&!finalMessage&&!cause&&!failure&&code===0) failure='Incomplete Codex JSON stream.';
       const ok=!stopped && !failure && !turnFailed && code===0;
       usage.finish(stopped?'cancelled':ok?'completed':'failed');

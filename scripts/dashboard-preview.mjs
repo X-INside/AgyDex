@@ -1,0 +1,307 @@
+// Optional local layout and interaction test. Uses the bundled dashboard and
+// a host fixture, never a real account, model, project switch or local settings.
+import fs from 'node:fs';
+import assert from 'node:assert/strict';
+import {pathToFileURL} from 'node:url';
+const {chromium}=await import(process.env.PLAYWRIGHT_MODULE?pathToFileURL(process.env.PLAYWRIGHT_MODULE):'playwright');
+const html=fs.readFileSync('dist/app.html','utf8');
+const output='dist/dashboard-preview';
+fs.mkdirSync(output,{recursive:true});
+
+function host(html) {
+  const panel=document.querySelector('iframe');
+  const now=Date.now(),minute=60000;
+  const ago=d=>{const date=new Date(now);date.setDate(date.getDate()-d);return +date;};
+  const session=i=>String(i).padStart(64,'0');
+  function row(i,title,project,day,input,output,status='completed',group=i) {
+    const start=ago(day)-(i*minute);
+    const running=status==='running',bad=status==='warning'||status==='command_failed';
+    const succeeded=status==='command_failed'?0:3;
+    return {id:'a'+String(i).padStart(7,'0')+'-1111-4111-8111-111111111111',session:session(group),source:'desktop',
+      title,project,start,end:running?null:start+41000,status,effort:'max',requested:'max',reason:'verified_session',mode:'exec',
+      activity:running?'command_execution':'finishing',model:'gpt-6.3-astra',lastEventAt:start+30000,lane:0,route:'resume',
+      plan:running?{done:3,total:5}:undefined,hasTimeline:true,replyAt:running?null:start+38000,
+      tokens:input==null?null:{input,output,cached:0,reasoning:0},commandStats:{succeeded,failed:bad?1:0,unknown:0},
+      commands:succeeded+(bad?1:0),timeline:{stages:[{kind:'starting',at:start,end:start+4000},
+        {kind:'command_execution',at:start+4000,end:running?null:start+36000,code:bad?1:0},
+        ...running?[]:[{kind:'finishing',at:start+38000,end:start+41000}]]}};
+  }
+  const long='ExampleProject'+'LongDirectoryName'.repeat(5);
+  let rows=[
+    row(1,'AgyDex · Hot Update','AgyDex',0,null,null,'running'),
+    row(2,'AgyDex · 验证任务热更新','AgyDex',0,24050,165,'completed',12),
+    row(3,'AgyDex · 验证任务热更新','AgyDex',0,24389,470,'completed',12),
+    row(4,'支付超时排查','Checkout',0,14560,825,'warning',24),
+    row(5,'支付超时排查','Checkout',0,18698,1102,'command_failed',24),
+    row(6,'核对模型调用结果与执行时间','AgyDex',1,22553055,129500,'failed'),
+    row(7,long,long,2,1403009,13342),
+    row(8,'旧记录','AgyDex',3,null,null)
+  ];
+  rows[7].total=90000;
+  const settings={description:'从当前项目调用 Codex CLI。\n核对工作区、模型和推理强度。',command:'codex exec --model {model} --effort {effort}',
+    model:'gpt-6.3-astra',effortMode:'auto',identityMode:'session',threadMode:'pool',maxConcurrent:3,followTheme:true,theme:'light',
+    longMinutes:15,idleMinutes:3,revision:'0'};
+  const config={settings,defaults:{...settings},models:[{model:settings.model,levels:['xhigh','max']}]};
+  const projects=['AgyDex','Checkout',long].map((name,i)=>({name,roots:['C:/Projects/'+name],id:i+'',enabled:!i,revision:'test'}));
+  let quota={limits:[{left:92,minutes:10080,reset:now+604800000}],updated:now},queue=[];
+  let changes,updateResult;
+  const updateCalls=[];
+  window.fixture={
+    theme:theme=>panel.contentWindow.postMessage({jsonrpc:'2.0',method:'ui/notifications/host-context-changed',params:{theme}},'*'),
+    load:value=>{rows=value;},
+    active:()=>{rows[0].plan.done=4;changes=[rows[0]];},
+    queue:()=>{queue=[{id:'123456789',project:long,queuedAt:now,queueReason:'resource'}];},
+    quota:value=>{quota=value;},
+    idle:()=>{rows=rows.slice(1);queue=[];},
+    updates:value=>{updateResult=value;},updateCalls,projects,settings
+  };
+  addEventListener('message',({source,data:d})=>{
+    if(source!==panel.contentWindow)return;
+    const reply=result=>source.postMessage({jsonrpc:'2.0',id:d.id,result},'*');
+    if(d.method==='ui/initialize')reply({protocolVersion:d.params.protocolVersion,hostInfo:{name:'test',version:'1'},hostCapabilities:{serverTools:{}},hostContext:{theme:'light'}});
+    if(d.method!=='tools/call')return;
+    const {name,arguments:a}=d.params;
+    let result;
+    if(name==='codex_bridge_stats') {
+      if(a.view==='activity'){
+        result={stamp:'fresh',queue,changes,removed:[]};
+        changes=undefined;
+      }else result={history:{rows,stamp:'recent',queue},settings:config,account:quota,projects:{projects},
+        policy:{version:'0.180.0-alpha.5.1',login:'logged-in',compatible:true,source:'PATH'}}[a.view];
+    }else if(name==='codex_bridge_update'){
+      updateCalls.push(a);
+      return reply({content:[],structuredContent:updateResult,_meta:{ticket:'test-confirmation'}});
+    }else if(name==='codex_bridge_switch'){
+      projects.find(p=>p.id===a.id).enabled=a.enabled;
+      result={projects};
+    }else if(name==='codex_bridge_settings'){
+      Object.assign(settings,a);
+      result=config;
+    }else if(name==='codex_bridge_alias'){
+      for(const r of rows)if(r.session===a.session)r.alias=a.alias;
+      result={alias:a.alias};
+    }else throw Error('unexpected call '+name);
+    const cliPath='C:\\Program Files\\Codex\\resources\\codex.exe';
+    reply({content:[],structuredContent:result,...(a.view==='policy'?{_meta:{cliPath}}:{})});
+  });
+  panel.srcdoc=html;
+}
+const browser=await chromium.launch({headless:true,executablePath:process.env.CHROME_BIN});
+try {
+  const page=await browser.newPage({viewport:{width:1024,height:1040}});
+  await page.clock.setFixedTime(new Date(2026,11,30,17,32));
+  const errors=[];
+  page.on('pageerror',e=>errors.push(e.message));
+  page.setDefaultTimeout(4500);
+  await page.setContent('<style>body{margin:0}iframe{border:0;width:100%;height:100vh}</style><iframe></iframe>');
+  await page.evaluate(host,html);
+  const frame=page.frameLocator('iframe');
+  const loc=sel=>frame.locator(sel);
+  const click=sel=>loc(sel).first().click();
+  const choose=(sel,val)=>loc(sel).selectOption(val);
+  const go=async tab=>{
+    if(!await loc('[data-tab='+tab+']').isVisible())await click('#menu');
+    await click('[data-tab='+tab+']');
+  };
+  const setWidth=width=>page.setViewportSize({width,height:2000});
+  async function settingsPreview(label){
+    await page.mouse.move(0,0);
+    const box=await loc('.preferences').boundingBox();
+    await page.screenshot({path:output+'/'+label+'.png',clip:{x:0,y:0,width:1024,height:Math.ceil(box.y+box.height+12)}});
+  }
+  const shot=async label=>{
+    await page.mouse.move(0,0);
+    await loc('main').screenshot({path:output+'/'+label+'.png'});
+  };
+  async function check(label) {
+    const issues=await loc('body').evaluate(el=>{
+      const errors=[];
+      const width=document.documentElement.clientWidth;
+      if(el.scrollWidth>width+1)errors.push('page='+el.scrollWidth);
+      for(const node of el.querySelectorAll('header,nav,.filters,.picker,.row,.sessionStats,.session>summary,.fold,.sessionCalls,#cliPath,#cliLocation summary,.task,.taskStats,.grid,.numbers>div,.metrics,.projectRow,.editorFoot,.between,.tick,.state,.step,.bar span,#account,#secondary,button:not(.taskName)')){
+        const b=node.getBoundingClientRect();
+        if(!b.width)continue;
+        if(b.left<-1||b.right>width+1||node.scrollWidth>node.clientWidth+2)errors.push(node.id||node.className||node.tagName);
+      }
+      return errors;
+    });
+    if(issues.length)errors.push(label+' '+issues.join(', '));
+  }
+  await loc('#remaining').filter({hasText:'92%'}).waitFor();
+  await loc('#tasks summary').waitFor();
+  await shot('first-load');
+  await click('#tasks summary');
+  await page.evaluate(()=>window.fixture.active());
+  await loc('.taskStats progress[value="4"]').waitFor();
+  assert(await loc('#tasks details').getAttribute('open')!==null);
+  await click('.taskName');
+  await loc('details.target .stepsLog').waitFor();
+  await go('usage');
+  await choose('#project','Checkout');
+  await choose('#period','30');
+  assert.deepEqual(await loc('.recent .state').allTextContents(),['已完成','已完成']);
+  assert.equal(await loc('#review').count(),0);
+  await click('#more');
+  assert.equal(await loc('#project').inputValue(),'Checkout');
+  assert.equal(await loc('#period').inputValue(),'30');
+  await choose('#status','other');
+  assert.equal(await loc('[data-call]').count(),0);
+  await choose('#status','completed');
+  assert.equal(await loc('[data-call]').count(),2);
+  assert.equal(await loc('[data-call][open]').count(),0);
+  assert.equal(await loc('.session>summary>.fold').first().innerText(),'展开');
+  await click('.session>summary');
+  assert.equal(await loc('.session>summary>.fold').first().innerText(),'收起');
+  assert.equal(await loc('[data-call]>summary>.fold').first().innerText(),'详情');
+  await click('[data-call]>summary');
+  assert.equal(await loc('[data-call]>summary>.fold').first().innerText(),'收起');
+  assert.equal(await loc('[data-call][open]').count(),1);
+  assert.match(await loc('[data-call][open] .breakdown').innerText(),/主线程 · 续接/);
+  assert.match(await loc('[data-call][open] .callStats').innerText(),/非零退出 1/);
+  await loc('.milestones').first().waitFor();
+  assert.match(await loc('[data-call][open] .stepsLog .problem').innerText(),/退出码 1/);
+  assert.match(await loc('[data-call][open] .stepsLog li:last-child').innerText(),/已完成/);
+  await shot('command-details');
+  await go('usage');
+  assert.equal(await loc('[data-call][open]').count(),0);
+  await click('#tasks summary');
+  await choose('#project','');
+  await choose('#period','7');
+  await click('#grouped');
+  await loc('.session').first().waitFor();
+  await click('[data-alias]');
+  await loc('#aliasDialog').waitFor();
+  await click('#aliasCancel');
+  await click('#recent');
+  await click('#usageInfo');
+  assert.match(await loc('#usageDetails').innerText(),/1 次仅总数/);
+  await click('#usageInfo');
+  for(const theme of ['light','dark']){
+    await page.evaluate(t=>window.fixture.theme(t),theme);
+    await loc('html[data-theme="'+theme+'"]').waitFor();
+    for(const tab of ['usage','records','access','settings','policy']){
+      await setWidth(1024);
+      await go(tab);
+      if(tab==='access')await loc('.projectRow').first().waitFor();
+      if(tab==='policy'){
+        await loc('#login').filter({hasText:'已登录'}).waitFor();
+        assert.match(await loc('#cliSource').innerText(),/PATH/);
+        if(!await loc('#cliPath').isVisible())await click('#cliLocation summary');
+        assert.match(await loc('#cliPath').innerText(),/codex\.exe$/);
+        await page.mouse.move(0,0);
+        await loc('.environment').screenshot({path:output+'/environment-'+theme+'.png'});
+      }
+      if(tab==='records'){
+        await choose('#project','');
+        await choose('#status','');
+        const session=loc('.session').filter({hasText:'验证任务热更新'});
+        const summary=session.locator(':scope>summary');
+        await summary.press('Enter');
+        await session.locator('.sessionCalls').waitFor();
+        await summary.press('Space');
+        await session.locator('.sessionCalls').waitFor({state:'hidden'});
+        await summary.locator('.fold').click();
+        await session.locator('.sessionCalls').waitFor();
+        assert.ok(await session.evaluate(el=>{
+          const outer=el.getBoundingClientRect(),inside=el.querySelector('.sessionCalls').getBoundingClientRect();
+          return inside.left>outer.left&&inside.bottom<outer.bottom&&el.nextElementSibling.getBoundingClientRect().top>outer.bottom;
+        }));
+        await shot('group-'+theme);
+        const start=await loc('.session').first().boundingBox(),end=await loc('.session').nth(2).boundingBox();
+        await page.screenshot({path:output+'/sessions-'+theme+'.png',clip:{x:0,y:start.y-8,width:1024,height:end.y+end.height-start.y+16}});
+        await session.locator('[data-call]>summary').first().click();
+        await session.locator('.stepsLog').first().waitFor();
+        assert.equal(await loc('.session[open]').count(),1);
+      }
+      await shot(tab+'-'+theme);
+      if(tab==='settings')await settingsPreview('preferences-'+theme);
+      for(const width of [1024,901,851,801,800,746,740,681,661,660,640,601,600,550,511,480,441,411,400,356,320]){
+        await setWidth(width);
+        await check([theme,tab,width].join(' '));
+        if(width===400)await shot(tab+'-'+theme+'-narrow');
+      }
+    }
+  }
+  await click('#menu');
+  await check('menu opened');
+  await go('access');
+  await click('.projectRow button');
+  await loc('#feedback').filter({hasText:'已关闭'}).waitFor();
+  assert.equal(await page.evaluate(()=>window.fixture.projects[0].enabled),false);
+  await go('settings');
+  await click('#themeLight');
+  await loc('html[data-theme=light]').waitFor();
+  await choose('#idleMinutes','5');
+  assert.deepEqual(await page.evaluate(()=>window.fixture.updateCalls),[]);
+  const current=(await loc('#updateVersion').innerText()).slice(1),latest='1.0.'+(Number(current.slice(4,8))+1)+'010109';
+  const simulate=async value=>{
+    await page.evaluate(value=>window.fixture.updates(value),value);
+    await click('#checkUpdate');
+    await loc('#checkUpdate:enabled').waitFor();
+  };
+  await simulate({current,latest:current});
+  assert.match(await loc('#updateTitle').innerText(),/最新正式版/);
+  await simulate({current,latest:'1.0.2000010111'});
+  assert.match(await loc('#updateTitle').innerText(),/本机版本较新/);
+  assert.equal(await loc('#installUpdate').isVisible(),false);
+  await simulate({error:'无法连接 GitHub'});
+  assert.match(await loc('#updateMessage').innerText(),/无法连接/);
+  await simulate({current,latest,size:1300000});
+  await loc('#installUpdate').waitFor();
+  await check('update narrow');
+  await shot('update-narrow');
+  await setWidth(1024);
+  await shot('update-available');
+  await settingsPreview('confirm-update');
+  assert.equal(await page.evaluate(()=>window.fixture.updateCalls.some(a=>a.action==='install')),false);
+  await page.evaluate(current=>window.fixture.updates({current,installed:true}),latest);
+  await click('#installUpdate');
+  await loc('#updateTitle').filter({hasText:'已更新'}).waitFor();
+  assert.equal(await loc('#updateVersion').innerText(),'v'+latest);
+  assert.deepEqual(await page.evaluate(()=>window.fixture.updateCalls.at(-1)),{action:'install',ticket:'test-confirmation'});
+  await page.setViewportSize({width:400,height:620});
+  assert.ok(await loc('#save').evaluate(el=>el.getBoundingClientRect().bottom<=innerHeight));
+  await setWidth(320);
+  await go('policy');
+  assert.equal(await loc('#threadMode').inputValue(),'pool');
+  await choose('#threadMode','ephemeral');
+  assert.match(await loc('#threadHint').innerText(),/独立执行/);
+  await choose('#maxConcurrent','5');
+  await click('#savePolicy');
+  await go('settings');
+  assert.equal(await loc('#idleMinutes').inputValue(),'5');
+  await click('#save');
+  await loc('#saveNotice').filter({hasText:'已保存'}).waitFor();
+  assert.equal(await page.evaluate(()=>window.fixture.settings.maxConcurrent),5);
+  assert.equal(await page.evaluate(()=>window.fixture.settings.threadMode),'ephemeral');
+  await go('usage');
+  await click('#quota');
+  await check('account opened');
+  await page.keyboard.press('Tab');
+  assert(await loc('#refreshQuota').evaluate(button=>button===document.activeElement));
+  await shot('quota-narrow');
+  await page.keyboard.press('Escape');
+  assert.equal(await loc('#account').isVisible(),false);
+  await page.evaluate(()=>window.fixture.queue());
+  await loc('.queued').waitFor();
+  await check('queue');
+  await page.evaluate(()=>window.fixture.idle());
+  await click('#refresh');
+  await loc('#active').waitFor({state:'hidden'});
+  for(const period of ['1','30','0','7']){
+    await choose('#period',period);
+    await click('#bars button:last-of-type');
+    await check('period '+period);
+    if(period==='30')await shot('month-narrow');
+  }
+  await page.evaluate(()=>{window.fixture.quota({limits:[]});window.fixture.load([]);});
+  await click('#refresh');
+  await loc('.empty').waitFor();
+  await click('#quota');
+  await loc('#limits').filter({hasText:'暂时无法'}).waitFor();
+  await check('empty');
+  assert.deepEqual(errors,[]);
+  console.log('All dashboard checks passed.');
+} finally {
+  await browser.close();
+}

@@ -1,61 +1,134 @@
 <!doctype html>
 <html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>AgyDex</title><style>/*css*/</style></head>
 <body>
+<svg class="symbols" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+  <symbol id="overview" viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="10" rx="1.5"/><rect x="14" y="3" width="7" height="6" rx="1.5"/><rect x="3" y="17" width="7" height="4" rx="1.5"/><rect x="14" y="13" width="7" height="8" rx="1.5"/></symbol>
+  <symbol id="history" viewBox="0 0 24 24"><path d="M3 10a9 9 0 1 1 1 7M3 4v6h6M12 7v5l3 2"/></symbol>
+  <symbol id="shield" viewBox="0 0 24 24"><path d="M12 2c3 2 5 3 8 3v6q0 7-8 11-8-4-8-11V5c3 0 5-1 8-3Z"/><path d="m8.7 11.7 2.3 2.4 4.4-4.6"/></symbol>
+  <symbol id="controls" viewBox="0 0 24 24"><path d="M3 7h3m6 0h9M3 17h9m6 0h3"/><circle cx="9" cy="7" r="3"/><circle cx="15" cy="17" r="3"/></symbol>
+  <symbol id="gear" viewBox="0 0 24 24"><path d="m10 2-.6 2.4-2.1 1.2L5 5l-2 3.5 1.7 1.8v3.4L3 15.5 5 19l2.3-.6 2.1 1.2L10 22h4l.6-2.4 2.1-1.2 2.3.6 2-3.5-1.7-1.8v-3.4L21 8.5 19 5l-2.3.6-2.1-1.2L14 2Z"/><circle cx="12" cy="12" r="3.25"/></symbol>
+  <symbol id="external" viewBox="0 0 24 24"><path d="M14 4h6v6M10 14 20 4M10 5H6q-2 0-2 2v11q0 2 2 2h11q2 0 2-2v-4"/></symbol>
+  <symbol id="download" viewBox="0 0 24 24"><path d="M12 3v12m-5-5 5 5 5-5M4 15v4q0 1 1 1h14q1 0 1-1v-4"/></symbol>
+  <symbol id="monitor" viewBox="0 0 24 24"><rect x="2.5" y="4" width="19" height="13" rx="2"/><path d="M12 17v4m-4 0h8"/></symbol>
+  <symbol id="bell" viewBox="0 0 24 24"><path d="M5.5 10a6.5 6.5 0 0 1 13 0q0 4 2 6.5H3.5q2-2.5 2-6.5M10 20a2.5 2.5 0 0 0 4 0M12 2v1"/></symbol>
+  <symbol id="terminal" viewBox="0 0 24 24"><rect x="2" y="4" width="20" height="16" rx="2.5"/><path d="m6 9 3 3-3 3m6 0h5"/></symbol>
+  <symbol id="down" viewBox="0 0 24 24"><path d="M6 9l6 6 6-6"/></symbol>
+  <symbol id="reload" viewBox="0 0 24 24"><path d="M20 10a8.3 8.3 0 1 0-.8 6M20 4v6h-6"/></symbol>
+  <symbol id="folder" viewBox="0 0 24 24"><path d="M2 6q0-2 2-2h5l3 3h8q2 0 2 2v9q0 2-2 2H4q-2 0-2-2zM2 10h20"/></symbol>
+  <symbol id="calendar" viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M7 3v4m10-4v4M3 10h18"/></symbol>
+  <symbol id="alert" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7.5v5m0 3.7v-.1"/></symbol>
+  <symbol id="check" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M8 12l2.8 2.8L16 9.5"/></symbol>
+</svg>
 <main>
-<header><div class="brand"><!--logo--><h1>AgyDex</h1><span id="version"></span></div>
-<div class="row"><small id="updated"></small><button id="refresh"><svg viewBox="0 0 24 24"><path d="M20 10a8.3 8.3 0 1 0-.8 6M20 4v6h-6"/></svg>刷新</button></div></header>
-<nav aria-label="视图"><button data-tab="usage" aria-pressed="true">用量概览</button><button data-tab="records">调用记录</button><button data-tab="access">项目权限</button><button data-tab="settings">调用设置</button><button data-tab="policy">运行策略</button></nav>
+<header>
+  <h1>AgyDex</h1>
+  <nav aria-label="视图">
+    <button data-tab="usage" aria-pressed="true"><svg aria-hidden="true"><use href="#overview"/></svg>用量概览</button>
+    <button data-tab="records" aria-pressed="false"><svg aria-hidden="true"><use href="#history"/></svg>调用记录</button>
+    <button id="menu" aria-expanded="false" aria-controls="secondary"><span id="menuText">更多</span><svg><use href="#down"/></svg></button>
+    <div id="secondary">
+      <button data-tab="access" aria-pressed="false"><svg aria-hidden="true"><use href="#shield"/></svg>项目权限</button>
+      <button data-tab="policy" aria-pressed="false"><svg aria-hidden="true"><use href="#controls"/></svg>运行策略</button>
+      <button data-tab="settings" aria-pressed="false"><svg aria-hidden="true"><use href="#gear"/></svg>插件设置</button>
+    </div>
+  </nav>
+  <div class="row tools">
+    <button id="quota" aria-expanded="false" aria-controls="account">
+      <span class="ring"></span><span id="quotaLabel">账号额度</span><b id="remaining">—</b><svg><use href="#down"/></svg>
+    </button>
+    <section id="account" hidden aria-label="账号额度详情">
+      <div class="between"><h3>账号每周额度</h3><button id="refreshQuota" class="icon" aria-label="刷新账号额度" title="刷新账号额度"><svg><use href="#reload"/></svg></button></div>
+      <div id="limits" aria-live="polite">正在读取额度…</div>
+      <small>全部客户端 <span id="updated"></span></small>
+      <div class="accountModel"><span id="currentModel">—</span> · <span id="currentEffort"></span></div>
+    </section>
+    <button id="refresh" class="icon" aria-label="刷新当前页面" title="刷新当前页面"><svg><use href="#reload"/></svg></button>
+  </div>
+</header>
 <p id="warning" role="alert" hidden></p>
-<section id="active">
-<div class="between"><div class="row"><h2>进行中的任务</h2><span id="activeCount" class="tag"></span></div><small id="activeHint">Antigravity 调用会话 · 所有项目</small></div>
-<article id="tasks">正在读取任务…</article>
+<section id="active" aria-label="所有项目的进行中任务" hidden><div id="tasks"></div></section>
+<section id="scope" class="between">
+  <div class="filters">
+    <label class="picker"><svg><use href="#folder"/></svg><select id="project" aria-label="筛选项目"><option value="">全部项目</option></select></label>
+    <select id="session" aria-label="筛选会话" hidden><option value="">全部会话</option></select>
+    <label class="picker"><svg><use href="#calendar"/></svg><select id="period" aria-label="统计周期"><option value="1">今天</option><option value="7" selected>近 7 天</option><option value="30">近 30 天</option><option value="0">全部时间</option></select></label>
+    <select id="status" aria-label="按状态筛选" hidden><option value="">全部状态</option><option value="completed">已完成</option><option value="running">执行中</option><option value="other">失败或中止</option></select>
+  </div>
 </section>
-<section id="scope" class="between"><div class="row"><h2 id="scopeTitle">插件用量</h2><select id="project" aria-label="筛选项目"><option value="">全部项目</option></select><select id="session" aria-label="筛选会话" hidden><option value="">全部会话</option></select></div>
-<div class="switch" aria-label="统计周期"><button data-days="1">今天</button><button data-days="7" aria-pressed="true">近 7 天</button><button data-days="30">近 30 天</button><button data-days="0">全部</button></div></section>
 <section id="usage">
-<div class="columns">
-<article class="hero">
-<svg class="scene" viewBox="0 0 340 145" fill="none" aria-hidden="true">
-<g stroke="currentColor" stroke-width="1.3"><path d="M0 111Q94 109 142 27Q208 148 290 55Q316 92 357 95M0 116Q98 117 142 35Q206 153 290 61Q320 100 357 100M1 118L357 100"/>
-<path stroke-width="4" d="M142 123V21M290 114V49"/>
-<path d="M21 110v7m18-11v10m18-15v14m18-21v20m18-30v29m18-43v42m17-64v63m31-57v56m18-36v35m18-23v22m18-15v14m18-14v13m18-20v19m18-29v28m13-39v38m25-31v30m16-18v17M94 127h76m-36 7h50m70-16h75m-29 6h54m-293 8h20"/>
-</g></svg>
-<div class="row label">Token 用量 <span class="tag">仅本插件</span></div>
-<div class="total"><strong id="tokens">—</strong><span>亿 Token</span></div>
-<small id="coverage">正在读取本机记录…</small>
-<div class="numbers"><div><small>调用次数</small><b id="calls">—</b></div><div><small>输入 Token</small><b id="input">—</b></div><div><small>输出 Token</small><b id="output">—</b></div><div><small>累计耗时</small><b id="duration">—</b></div></div>
-</article>
-<article class="quota"><div class="between"><h3>账号每周额度</h3><span class="tag">全部客户端</span></div><div id="limits" aria-live="polite">正在同步 Codex…</div><small>包含桌面端和 CLI 等渠道，独立于左侧筛选。</small></article>
-</div>
-<article id="chart" hidden><div class="between"><h3>用量趋势</h3><select id="measure" aria-label="趋势指标"><option value="tokens">总 Token</option><option value="input">输入 Token</option><option value="output">输出 Token</option><option value="calls">调用次数</option></select></div><div id="bars"></div><small id="legend"></small></article>
+  <article class="metrics">
+    <div class="totals">
+      <div class="row"><h2>插件用量</h2><small id="coverage">正在读取…</small>
+        <button id="usageInfo" class="icon" aria-label="用量明细与统计范围" title="用量明细与统计范围" aria-controls="usageDetails" aria-expanded="false"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 16v-5m0-3v-.1"/></svg></button>
+      </div>
+      <div class="total"><strong id="tokens">—</strong><span id="unit">Token</span></div>
+      <div class="numbers">
+        <div><small>输入 Token</small><b id="input">—</b></div><div><small>输出 Token</small><b id="output">—</b></div>
+        <div><small>调用次数</small><b id="calls">—</b></div><div><small>累计耗时</small><b id="duration">—</b></div>
+      </div>
+    </div>
+    <div id="chart" hidden>
+      <div class="between"><small id="legend"></small><select id="measure" aria-label="趋势指标"><option value="tokens">总 Token</option><option value="input">输入 Token</option><option value="output">输出 Token</option><option value="calls">调用次数</option></select></div>
+      <div id="bars"></div>
+    </div>
+    <div id="usageDetails" hidden></div>
+  </article>
 </section>
 <section id="records">
-<div class="between"><h2 id="recordTitle">最近调用</h2><button id="more" class="link">查看全部 <span>→</span></button><select id="status" aria-label="按状态筛选" hidden><option value="">全部状态</option><option value="completed">已完成</option><option value="running">执行中</option><option value="command_failed">命令失败</option><option value="warning">需核对</option><option value="other">失败或中止</option></select></div>
-<article id="log"></article><div id="pagination" class="row" hidden><button id="prev">上一页</button><small id="page"></small><button id="next">下一页</button></div>
+  <div class="between">
+    <div id="recentTabs" class="row" role="group" aria-label="最近记录显示方式"><button id="recent" aria-pressed="true">最近调用</button><button id="grouped" aria-pressed="false">按会话</button></div>
+    <h2 id="recordTitle" hidden>调用记录</h2>
+    <button id="more" class="link">全部调用 <span>→</span></button>
+  </div>
+  <article id="log"></article>
+  <div id="pagination" class="row" hidden><button id="prev">上一页</button><small id="page"></small><button id="next">下一页</button></div>
 </section>
 <section id="access" hidden>
-<div class="between"><h2>允许调用 Codex CLI</h2><span id="enabledCount" class="tag"></span></div>
-<p class="intro">每个项目只有一个开关。开启后，Antigravity 可以调用 Codex CLI，调用会消耗 Codex 额度。关闭后将阻止新任务。</p>
+<div class="between"><h2>项目权限</h2><span id="enabledCount" class="tag"></span></div>
+<p class="intro">开启后，Antigravity 可在该项目中调用 Codex CLI 并消耗账号额度。关闭只会阻止新任务。</p>
 <article id="projectList" aria-label="Antigravity 项目"></article>
 <p id="feedback" role="status" aria-live="polite"></p>
 </section>
 <section id="settings" hidden>
-<h2>外观</h2>
-<article class="appearance">
-<div class="between"><label for="followTheme">跟随 Antigravity 主题</label><input type="checkbox" id="followTheme" role="switch" checked disabled></div>
-<small>切换后即时预览。点击下方「保存设置」保留选择。</small>
-<div class="between" id="manualTheme" hidden><label for="theme">固定配色</label><select id="theme" disabled><option value="light">浅色</option><option value="dark">深色</option></select></div>
+<article id="updates" aria-label="插件更新">
+  <div class="updateHeader">
+    <div class="appMark" aria-hidden="true"><!--logo--></div>
+    <div class="updateIntro">
+      <div class="row"><h2>AgyDex</h2><span class="tag" id="updateVersion"></span></div>
+      <button id="releaseLink" class="link" title="在 GitHub 查看发布说明">GitHub · X-INside/AgyDex <svg aria-hidden="true"><use href="#external"/></svg></button>
+    </div>
+    <button id="checkUpdate"><svg aria-hidden="true"><use href="#reload"/></svg><span>检查更新</span></button>
+  </div>
+  <div id="updateResult" hidden>
+    <div role="status" aria-live="polite">
+      <strong id="updateTitle"></strong>
+      <p id="updateMessage"></p>
+    </div>
+    <button class="primary" id="installUpdate" hidden><svg aria-hidden="true"><use href="#download"/></svg>确认热更新</button>
+  </div>
+  <small id="releaseUrl" hidden></small>
 </article>
-<h2>任务耗时提醒</h2>
+<div class="preferences">
+<article class="appearance">
+<h2 id="themeLabel"><svg aria-hidden="true"><use href="#monitor"/></svg>界面外观</h2>
+<div class="themes" role="radiogroup" aria-labelledby="themeLabel">
+  <label><input type="radio" name="palette" id="followTheme" value="auto" checked disabled><span class="swatch auto"></span>跟随宿主</label>
+  <label><input type="radio" name="palette" id="themeLight" value="light" disabled><span class="swatch light"></span>浅色</label>
+  <label><input type="radio" name="palette" id="themeDark" value="dark" disabled><span class="swatch dark"></span>深色</label>
+</div>
+<small>跟随 Antigravity 或选择固定主题。保存后保留选择。</small>
+</article>
 <article class="appearance reminders">
+<h2><svg aria-hidden="true"><use href="#bell"/></svg>任务耗时提醒</h2>
 <div class="between"><label for="longMinutes">累计运行时间</label><select id="longMinutes" disabled>
 <option value="0">关闭</option><option value="5">5 分钟</option><option value="10">10 分钟</option><option value="15" selected>15 分钟</option><option value="30">30 分钟</option><option value="60">60 分钟</option></select></div>
 <div class="between"><label for="idleMinutes">连续未收到新事件</label><select id="idleMinutes" disabled>
 <option value="0">关闭</option><option value="1">1 分钟</option><option value="3" selected>3 分钟</option><option value="5">5 分钟</option><option value="10">10 分钟</option><option value="15">15 分钟</option></select></div>
-<small>保存后，面板会提示达到阈值的任务。没有新事件时，Codex 仍可能在计算。提醒不会中断任务。</small>
+<small>达到阈值时提醒，任务继续运行。</small>
 </article>
-<div class="between"><div class="row"><h2>codex_exec</h2><span class="tag">所有项目</span></div><small id="saveState"></small></div>
+</div>
 <article class="editor">
+<div class="between editorTitle"><div class="row"><h2><svg aria-hidden="true"><use href="#terminal"/></svg>调用工具</h2><code>codex_exec</code></div><span class="tag">所有项目</span></div>
 <div class="between"><label for="description">工具描述</label><button class="link" id="resetDescription" disabled>恢复默认</button></div>
 <small id="descHelp">Antigravity 模型根据这段描述决定何时委派。插件不会把它附加到 Codex 提示词中。</small>
 <textarea id="description" spellcheck="false" rows="9" aria-describedby="descHelp" disabled></textarea>
@@ -63,29 +136,41 @@
 <small id="cmdHelp">保留 <code>--model {model}</code> 和 <code>--effort {effort}</code>。任务原文通过标准输入传递。</small>
 <textarea id="command" spellcheck="false" rows="3" aria-describedby="cmdHelp" disabled></textarea>
 <div class="hints"><span><code>{model}</code> <span id="modelHint"></span></span><span><code>{effort}</code> <span id="effortHint"></span></span></div>
-<div class="between editorFoot"><span id="saveNotice" role="status" aria-live="polite"></span><div class="row"><button id="discard" disabled>放弃更改</button><button id="save" disabled>保存设置</button></div></div>
 </article>
+<div class="between editorFoot" id="settingsActions"><span id="saveNotice" role="status" aria-live="polite"></span><div class="row"><button id="discard" disabled>放弃更改</button><button id="save" disabled>保存设置</button></div></div>
 </section>
 <section id="policy" hidden><div class="between"><h2>运行策略</h2><span class="tag">所有项目</span></div>
 <article id="details">
-<div><span>Codex CLI</span><span id="cliVersion">正在检查…</span></div>
-<div><span>登录状态</span><span id="login">—</span></div>
 <div><label for="model">固定模型</label><select id="model" disabled></select></div>
 <div><label for="effortMode">推理强度</label><select id="effortMode" disabled></select></div>
-<div><label for="identityMode">会话识别</label><select id="identityMode" disabled>
-<option value="session">按主会话（默认）· 同一会话只允许升级</option>
-<option value="strict">严格识别 · 无法确认独立任务时用 max</option>
-<option value="call">每次独立 · 使用请求档位</option>
+<div><label for="identityMode">档位识别</label><select id="identityMode" disabled>
+<option value="session">按主会话（默认）</option>
+<option value="strict">严格识别</option>
+<option value="call">每次独立</option>
 </select></div>
 <p id="policyHint"></p>
+<div><label for="threadMode">Codex 上下文</label><select id="threadMode" disabled>
+<option value="pool">按主会话复用（默认）</option>
+<option value="ephemeral">每次使用临时会话</option>
+</select></div>
+<p id="threadHint"></p>
 <div><label for="maxConcurrent">并发上限</label><select id="maxConcurrent" disabled></select></div>
 <p id="queueHint">本机所有项目共享名额。写入范围重叠的任务依次执行。调低上限不会中止已启动的任务。</p>
-<div><span>任务入口</span><span>codex_exec</span></div>
-<div><span>插件版本</span><span id="policyVersion"></span></div>
 <div class="between editorFoot"><span id="policyNotice" role="status"></span><div class="row"><button id="discardPolicy" disabled>放弃更改</button><button id="savePolicy" disabled>保存策略</button></div></div>
 </article>
-<h2>统计说明</h2><article class="notes"><p>调用记录按 Antigravity 主会话分组，标题来自本机的会话索引。未识别的调用单独列出。日期按任务开始时的本地时间统计。</p><p>首页用量卡片以亿为单位，悬停在数字上可查看精确值。总 Token 为输入与输出之和（输入含缓存），取自 Codex CLI 的用量事件。早期记录只有总数时，输入和输出显示「—」。账号额度百分比包含其他客户端的使用，不能直接折算为插件消耗。失败和中止的任务也可能产生用量。</p><p>插件记录项目文件夹名、会话标识摘要、模型、时间、档位、状态和用量。不会保存任务原文、计划内容或回复。</p></article></section>
-<footer><span class="row"><i></i><span id="currentModel">—</span></span><span id="currentEffort"></span><button id="accessLink" class="link">项目权限 →</button></footer>
+<h2>运行环境</h2>
+<article class="environment">
+<div><span>Codex CLI 版本</span><span id="cliVersion">正在检查…</span></div>
+<details id="cliLocation">
+<summary><span>CLI 路径</span><span id="cliSource">正在查找…</span><span class="fold"><span class="whenClosed">查看</span><span class="whenOpen">收起</span><svg aria-hidden="true"><use href="#down"/></svg></span></summary>
+<div><code id="cliPath">正在查找…</code><p>默认自动查找。如需指定版本，在 <code>~/.gemini/config/codex-bridge.json</code> 中将 <code>codexPath</code> 设为可执行文件的绝对路径。</p></div>
+</details>
+<div><span>登录状态</span><span id="login">—</span></div>
+<div><span>MCP 工具名</span><span class="row"><small>固定</small><code>codex_exec</code></span></div>
+<div><span>插件版本</span><span id="policyVersion"></span></div>
+</article>
+<details class="notes"><summary>统计与隐私说明</summary><p>调用记录按 Antigravity 主会话分组，标题来自本机的会话索引。未识别的调用单独列出。日期按任务开始时的本地时间统计。</p><p>首页根据数量显示原值、万或亿。点击用量旁的信息按钮可查看精确值。总 Token 为输入与输出之和（输入含缓存），取自 Codex CLI 的用量事件。早期记录只有总数时，输入和输出显示「—」。账号额度百分比包含其他客户端的使用，不能直接折算为插件消耗。失败和中止的任务也可能产生用量。</p><p>插件记录项目文件夹名、会话标识摘要、模型、时间、档位、状态和用量。不会保存任务原文、计划内容或回复。</p></details></section>
+
 </main>
 <dialog id="aliasDialog" aria-labelledby="aliasTitle">
 <form id="aliasForm">
