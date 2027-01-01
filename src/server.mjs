@@ -11,10 +11,12 @@ import { LEVELS, level, describeSeries,policyDir } from './effort.mjs';
 import {modelId,effortValue} from './options.mjs';
 import { resolveProject,offMessage } from './projects.mjs';
 import { consumeProof, runHook } from './context.mjs';
-import { cancelAll, runTask } from './run.mjs';
+import {background,serveJobs} from './executor.mjs';
+import {acknowledge} from './mail.mjs';
+import {reclaim,attachPending} from './delivery.mjs';
 import { recoverScheduler } from './scheduler.mjs';
 import { dashboard } from './dashboard.mjs';
-import { registerCards,ticket } from './cards.mjs';
+import { registerCards,ticket,owner } from './cards.mjs';
 import { writesInput } from './resources.mjs';
 import { continuationInput } from './threads.mjs';
 import { readReceipts } from './receipts.mjs';
@@ -23,10 +25,10 @@ import metadata from '../plugin.json' with {type: 'json'};
 
 const server = new McpServer({ name: metadata.name, version: metadata.version });
 const connection=new AbortController();
+const service=background(connection.signal);
 function disconnect() {
   if(connection.signal.aborted) return;
   connection.abort(Error('Antigravity connection closed.'));
-  cancelAll();
 }
 // PreToolUse supplies project and bridge_context after tool selection.
 const hostFields={project:z.string().optional(),bridge_context:z.string().optional()};
@@ -108,29 +110,42 @@ const execTool=server.registerTool('codex_exec',{
   const scope=await current(args,'exec');
   signal.throwIfAborted();
   const {selected,context}=scope;
+  if(!selected.enabled)throw Error(offMessage);
+  const binding=context?.session?owner(scope):'';
+  const receipt=inline?args.card:args.prompt.match(/^\[AGYDEX_RESULT\] ([a-f0-9]{16})$/)?.[1];
+  if(receipt){
+    const prior=reclaim(binding,receipt);
+    if(prior)return {isError:!!prior.error,content:[{type:'text',text:prior.answer}],
+      structuredContent:{callId:prior.id,status:prior.status,recovered:true,cliExited:prior.cliExited??true}};
+  }
+  if(!inline&&args.prompt.trimStart().startsWith('[AGYDEX_RESULT]'))
+    throw Error('回复已领取、已过期或不属于当前会话。');
   let callId;
   const run=(prompt,live={callId:randomUUID()})=>{
     callId=live.callId;
-    if(!selected.enabled) throw Error(offMessage);
-    return runTask({cli:locate(readConfig()),project:selected,prompt,effort:args.effort,model:args.model,context,
-      writes:args.writes,continuation:args.continuation,authorize:scope.authorize,signal,live});
+    scope.authorize();
+    return service.run({project:selected,prompt,effort:args.effort,model:args.model,context,
+      writes:args.writes,continuation:args.continuation,signal:extra.signal,live,binding,card:args.card});
   };
   let result;
   try {result=inline?await cards.execute(scope,args.card,signal,run):await run(args.prompt);}
   catch(error) {
     if(!callId) throw error;
     return {isError:true,content:[{type:'text',text:error.message}],
-      structuredContent:{callId,status:signal.aborted?'cancelled':'failed'}};
+      structuredContent:{callId:error.callId??callId,status:error.status??(signal.aborted?'cancelled':'failed')}};
   }
   // A resolved call carries Codex's reply. Command diagnostics belong to the
   // detail views, and never turn a successful handoff into an MCP error.
   const {answer,cliExited,blocked}=result;
-  return {content:[{type:'text',text:answer}],structuredContent:{callId,cliExited,status:blocked?'blocked':cliExited?'completed':'returned'}};
+  callId=result.callId??callId;
+  return attachPending({content:[{type:'text',text:answer}],
+    structuredContent:{callId,cliExited,status:blocked?'blocked':cliExited?'completed':'returned'}},binding);
 });
 
 // Negotiate before the first tools/list. Headless clients keep the original
 // one-call schema. A long-running inline tool is only rendered on completion.
 server.server.oninitialized=()=>{
+  service.begin();
   if(typeof AGYDEX_INITIAL_SKILL==='string') followSkill(process.env.PLUGIN_ROOT,__dirname,AGYDEX_INITIAL_SKILL,connection.signal);
   inline=!!server.server.getClientCapabilities()?.extensions?.['io.modelcontextprotocol/ui'];
   cardTool.enabled=reader.enabled=answerTool.enabled=updateToolRegistration.enabled=inline;
@@ -140,6 +155,7 @@ server.server.oninitialized=()=>{
 
 async function main() {
   const [op, dir, ...flags] = process.argv.slice(2);
+  if(op==='execute-service')return serveJobs();
   if (op === 'hook') return runHook();
   if(op==='sync-skill'&&typeof AGYDEX_INITIAL_SKILL==='string') {
     followSkill(path.resolve(__dirname,'..'),null,AGYDEX_INITIAL_SKILL,connection.signal);
@@ -177,6 +193,16 @@ async function main() {
   process.stdin.once('close', disconnect);
   process.on('SIGINT', () => { disconnect(); process.stdin.destroy(); });
   process.on('SIGTERM', () => { disconnect(); process.stdin.destroy(); });
-  await server.connect(new StdioServerTransport());
+  const transport=new StdioServerTransport();
+  const send=transport.send.bind(transport);
+  transport.send=async message=>{
+    await send(message);
+    if(connection.signal.aborted)return;
+    const data=message.result?.structuredContent;
+    const ids=[...(message.result?._meta?.agydexRecovered??[])];
+    if(data?.callId&&data.status)ids.push(data.callId);
+    for(const id of ids)acknowledge(id);
+  };
+  await server.connect(transport);
 }
 main().catch(error => { console.error(error.message); process.exitCode = 1; });

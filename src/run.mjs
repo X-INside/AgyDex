@@ -96,7 +96,7 @@ function diagnostics(usage) {
   };
 }
 
-export async function runTask({cli,project,prompt,effort,context,model,signal,live,writes,authorize,continuation}, dir=policyDir) {
+export async function runTask({cli,project,prompt,effort,context,model,signal,live,writes,authorize,continuation,submitted}, dir=policyDir) {
   if(project.enabled!==true) throw Error(offMessage);
   if(signal?.aborted) throw Error('Cancelled before launch.');
   const controller=new AbortController();
@@ -116,7 +116,7 @@ export async function runTask({cli,project,prompt,effort,context,model,signal,li
     combined.throwIfAborted();
     if(slot.queuedAt) live?.publish?.({status:'starting',queuedAt:slot.queuedAt});
     authorize?.();
-    const settings=readSettings(dir);
+    const settings=submitted??readSettings(dir);
     if(settings.invalid) throw Error('调用设置无效，请在 AgyDex → 插件设置 中检查并保存。');
     const selection=await choose({root:project.root,task:prompt,effort,context,model,settings},dir,combined,slot);
     combined.throwIfAborted();
@@ -154,6 +154,7 @@ function execute({cli,project,prompt,selection,args,routing,start,recover,contex
   return new Promise((resolve,reject)=>{
     const child=spawn(cli.bin,threadArgs(args,routing),{cwd:project.root,env:execEnv(),stdio:['pipe','pipe','pipe'],
       shell:false,windowsHide:true,detached:!windows});
+    live?.spawned?.(child.pid,settings.idleMinutes);
     live?.monitor?.(()=>cliHealth(child),settings.idleMinutes);
     const usage=meter(dir,project.root,'exec',selection,start,context?.session,json,context?.caller,context?.hookAt,live,{...routing,brief:briefId});
     const log=diagnostics(usage);

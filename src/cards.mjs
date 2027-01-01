@@ -8,6 +8,8 @@ import {key} from './policy.mjs';
 import {offMessage} from './projects.mjs';
 import {cardHistory} from './usage.mjs';
 import {queuedTasks,previousStatus} from './scheduler.mjs';
+import {prepareCard,restoreCard,savedReply,inspectMail} from './mail.mjs';
+import {attachPending} from './delivery.mjs';
 import {progressLog} from './progress.mjs';
 import metadata from '../plugin.json' with {type:'json'};
 
@@ -25,7 +27,7 @@ function callId(view) {
   const h=digest('agydex-card:'+view);
   return [h.slice(0,8),h.slice(8,12),h.slice(12,16),h.slice(16,20),h.slice(20,32)].join('-');
 }
-function owner({selected,context,projectId,workspace}) {
+export function owner({selected,context,projectId,workspace}) {
   if(!context?.session) throw Error('无法验证卡片所属会话，请检查 AgyDex 的 PreToolUse 钩子。');
   return digest(JSON.stringify([context.session,context.caller,projectId,workspace,key(selected.root)]));
 }
@@ -33,12 +35,12 @@ function snapshot({status,start,end,replyAt,queuedAt,queueReason,model,effort,ro
   return structuredClone({status,start,end,replyAt,queuedAt,queueReason,model,effort,route,lane,activity,plan,commands,commandStats,timeline,tokens,total,lastEventAt});
 }
 
-// The prompt lives in the host's original tool input. A single in-memory copy
-// bridges the two calls. Never put it in the accounting file or status API.
-export function createCards(dir) {
+// The installed server persists encrypted cards. Standalone consumers can
+// keep the original in-memory behaviour by omitting the durable flag.
+export function createCards(dir,durable=false) {
   const entries=new Map(),pending=new Map();
   // Each mounted card can retrieve its own reply even if the host combines
-  // several notifications. Never persist replies or put them in progress.
+  // several notifications. Never include reply text in public progress.
   const replies=new Map();
   let held=0;
   function forget(id) {
@@ -59,6 +61,10 @@ export function createCards(dir) {
   }
   function result({view,key}) {
     const saved=replies.get(callId(view));
+    if(!saved&&durable){
+      const prior=savedReply(callId(view),key);
+      if(prior)return {answer:prior.answer};
+    }
     if(!saved||saved.key!==key) throw Error('此卡片的回复不可用或已过期。');
     return {answer:saved.answer};
   }
@@ -79,6 +85,7 @@ export function createCards(dir) {
     const id=callId(view);
     const entry={id,revision:0,data:{status:'prepared'},waiters:new Set(),resultKey:randomBytes(16).toString('hex')};
     const binding=owner(scope);
+    if(durable)prepareCard({id,card,binding,prompt,resultKey:entry.resultKey});
     pending.set(card,{binding,prompt,entry});
     entries.set(id,entry);
     entry.timer=setTimeout(()=>{
@@ -88,7 +95,15 @@ export function createCards(dir) {
     return {view,card,callId:id,resultKey:entry.resultKey};
   }
   async function execute(scope,card,signal,run) {
-    const job=pending.get(card);
+    let job=pending.get(card);
+    if(!job&&durable){
+      const binding=owner(scope),stored=restoreCard(card,binding);
+      if(stored){
+        const entry={id:stored.id,revision:0,data:{status:'prepared'},waiters:new Set(),resultKey:stored.resultKey};
+        entries.set(entry.id,entry);
+        job={binding,prompt:stored.prompt,entry};
+      }
+    }
     if(!job||job.binding!==owner(scope)) throw Error('卡片已使用、已过期或不属于当前会话。请勿重复执行已启动的任务。');
     const {entry,prompt}=job;
     pending.delete(card);
@@ -96,6 +111,7 @@ export function createCards(dir) {
     update(entry,{status:'starting'});
     const feed=entry.feed=progressLog();
     const live={callId:entry.id,publish:row=>update(entry,snapshot(row)),observe:feed.event,
+      feed:info=>{entry.feed={read:()=>info};},
       monitor:(probe,idleMinutes)=>{entry.health=probe;entry.idleMinutes=idleMinutes;}};
     try {
       if(!scope.selected.enabled) throw Error(offMessage);
@@ -117,11 +133,18 @@ export function createCards(dir) {
     const id=callId(view),entry=entries.get(id);
     if(!entry) {
       const saved=cardHistory(id,dir);
+      let starting=false;
+      if(durable&&!saved) {
+        const durableRow=inspectMail(id);
+        if(durableRow?.phase==='prepared')return {status:'prepared'};
+        if(durableRow?.result)return {status:durableRow.result.status};
+        starting=durableRow?.phase==='waiting'||durableRow?.phase==='active';
+      }
       if(saved) return snapshot(saved);
       const status=previousStatus(id,dir);
       if(status)return {status};
       const waiting=queuedTasks(dir).find(job=>job.id===id);
-      return waiting?{status:'queued',queuedAt:waiting.queuedAt,queueReason:waiting.queueReason}:{status:'expired'};
+      return waiting?{status:'queued',queuedAt:waiting.queuedAt,queueReason:waiting.queueReason}:{status:starting?'starting':'expired'};
     }
     if(since===entry.revision&&!terminal.has(entry.data.status)) {
       signal?.throwIfAborted();
@@ -148,7 +171,7 @@ export function createCards(dir) {
 }
 
 export function registerCards(server,current,hostFields,connection) {
-  const cards=createCards();
+  const cards=createCards(undefined,true);
   const resource={mimeType:RESOURCE_MIME_TYPE,_meta:{ui:{prefersBorder:false}}};
   registerAppResource(server,'AgyDex · 任务进度',uri,resource,async()=>{
     const folder=typeof __dirname==='string'?__dirname:path.resolve('dist');
@@ -165,8 +188,8 @@ export function registerCards(server,current,hostFields,connection) {
     const args=z.object({...input,...hostFields}).strict().parse(raw);
     const scope=await current(args,'card');
     const {view,card,callId,resultKey}=cards.prepare(scope,args.prompt);
-    return {content:[{type:'text',text:'Call codex_exec now with card="'+card+'". Save callId="'+callId+'" for later follow-ups.'}],
-      structuredContent:{card,view,callId},_meta:{resultKey}};
+    return attachPending({content:[{type:'text',text:'Call codex_exec now with card="'+card+'". Save callId="'+callId+'" for later follow-ups.'}],
+      structuredContent:{card,view,callId},_meta:{resultKey}},owner(scope));
   });
   const reader=registerAppTool(server,'codex_card_progress',{
     title:'读取当前任务进度',description:'View-only task events.',annotations:{...annotations,idempotentHint:true},

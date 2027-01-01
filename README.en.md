@@ -128,7 +128,7 @@ Antigravity sets the inline frame width. In our desktop test on version 2.43.1 i
 
 The main model sends a title and the complete prompt to `codex_card`, then passes its one-time `card` reference to [`codex_exec`](src/server.mjs). Antigravity runs the latter in the background. Each invocation returns its own answer even if you collapse the view or switch conversations. Parallel tasks use separate cards and require no wait tool.
 
-**Privacy and upgrades** · Anyone with access to the conversation can inspect the prompt in the card's tool input. AgyDex keeps pending prompts in memory until claimed or until the five-minute reservation expires. A card's in-memory feed holds up to 64 recent entries and 24,000 characters in total. Long paragraphs are truncated. Reopening a card more than five minutes after completion or after a service restart restores only historical metrics. Usage records omit prompts, commentary, command text and final replies. If the host caches old tool definitions, start a new conversation to refresh them. Older tasks keep their existing history.
+**Privacy and upgrades** · Anyone with access to the conversation can inspect the instruction in the card’s tool input. Unused cards expire after five minutes. AgyDex encrypts prompts and replies locally for [recovery](#shared-scheduling-and-recovery). Progress stays in memory for up to 64 entries and 24,000 characters. Metrics and unexpired replies remain available after a restart. Usage files omit prompts, commentary, command text and replies.
 
 Clients without MCP Apps, including the agy CLI, continue to call `codex_exec` in one step using arguments like these.
 
@@ -179,15 +179,19 @@ The [scheduler](src/scheduler.mjs) gives priority to earlier conflicting writers
 
 ### Shared scheduling and recovery
 
-MCP processes sharing a state directory submit requests to one elected dispatcher. It assigns slots, write claims and threads. The originating connection launches its CLI and delivers its reply asynchronously. Another process can take over scheduling if the dispatcher exits. AgyDex rechecks permissions and write claims before launch.
+MCP records each accepted request in SQLite. An independent [background service](src/executor.mjs) starts on demand, queues the work, runs the CLI and saves the reply. One elected dispatcher per state directory assigns concurrency slots, write claims and Codex threads. Write claims stay reserved until CLI exit, even after an early reply.
 
-Each `callId` can register only once. The CLI receives the prompt after its PID is committed. Temporary sharing errors retry registration only. Cancellation or disconnection removes the affected waiters and requests a stop for running jobs. Write claims stay reserved through CLI exit, including after an early reply or an owner crash. An unresponsive client can lose its pre-launch grant.
+**On disconnect**, queued and running work continues. Explicit cancellation removes a waiter or requests a stop. After a worker crash, the dispatcher resumes work only when it can confirm that no CLI PID was registered. It checks project permissions again before launch. If a PID was registered but no reliable result was saved, the task is marked interrupted. Check the outputs before commissioning more work.
 
-The local `scheduler.sqlite` logs IDs, transitions, process IDs and timestamps in order. Active requests also store a project folder name and hashes for thread pools and write targets. Temporary markers in `queue/` support hot updates and rollback. Failed cleanup is retried. Scheduling records omit prompts, full paths and replies. A crash of the originating connection can lose in-memory inputs or results. Unfinished requests are marked interrupted. Check the original task before submitting another call with a new ID.
+**On reconnect**, the original card can retrieve its saved reply with its access key. If the host exposes the [Agent API](https://antigravity.google/docs/sidecars/#agentapi) and the original caller can be identified, AgyDex sends that conversation a one-time notice. The notice gives the agent a `codex_exec` call that retrieves the original reply without launching the CLI. It contains no task or reply text. If proactive delivery is unavailable or uncertain, the next verified delegation from the same project and caller carries pending replies. Unverified sessions cannot receive cross-connection deliveries.
+
+Only one connection can claim a result for a given `callId`. After a headless client disconnects, retrying an undelivered request with identical arguments in the same verified scope reattaches to the original task. Submitting again after delivery starts a new task. AgyDex can confirm a write to the MCP transport. If the host crashes before displaying that response, check the original card.
+
+**Local storage** · A separate table in `scheduler.sqlite` holds AES-256-GCM encrypted instructions, execution settings and replies. They expire seven days after a response or completion. The running service removes expired entries. Windows DPAPI protects `executor.key` for the current user. Other systems use owner-only file permissions. Keep this key with its database. Scheduler events include IDs, PIDs and timestamps. Live jobs also record the project folder name and hashes of thread pools and write targets. Temporary markers in `queue/` support hot updates and rollback.
 
 Each invocation has a distinct `callId`. On the desktop, **each card automatically shows its own reply and ID** as soon as the reply arrives. You can read and copy it with the details closed, even when Antigravity groups earlier chat replies under “2 updates”. Scroll within a long reply or choose **复制** to copy the full text. Incoming replies leave the selected tab in place.
 
-Each card retrieves its reply with its own access key. The serving process keeps replies in memory for at most 10 minutes, up to 64 replies or 8 MiB in total. Already loaded text stays visible. When reopening a card after expiration or a server restart, or if the host omits the access key, check the tool result in the original conversation.
+Reading a card leaves delivery to the original conversation intact and never restarts the task. Loaded text stays visible. If the reply expires or the host omits the card key, check the tool result in the original conversation.
 
 For agy CLI, run either command from the plugin directory with the conversation UUID.
 
@@ -274,7 +278,7 @@ The overview uses exact counts for small values and scales larger ones by 10,000
 
 By default, AgyDex appends `--json` and reads the reply and usage directly from CLI events without creating a temporary reply file. Once a complete message marked `final_answer` is followed by a successful `turn.completed`, AgyDex returns the reply through the original `codex_exec` call. The card header stops timing at handoff. Expand the timeline to see background cleanup and total process time. Antigravity schedules delivery to the main model separately.
 
-After the CLI exits, AgyDex updates the record. A late process failure appears on the card and in history as 收尾异常. Closing the host early can interrupt cleanup (收尾中断). The plugin cannot retract a delivered reply and never retries or sends a second result. If an older CLI omits the message phase or the event stream is damaged, AgyDex waits for exit and checks the exit code. Progress messages marked as commentary stay out of the reply.
+After the CLI exits, AgyDex updates the record. A late process failure appears on the card and in history as 收尾异常. A background service crash can interrupt cleanup (收尾中断). The plugin cannot retract a delivered reply and never retries or sends a second result. If an older CLI omits the message phase or the event stream is damaged, AgyDex waits for exit and checks the exit code. Progress messages marked as commentary stay out of the reply.
 
 If a custom command already sets `--json`, `-o`, or `--output-last-message`, AgyDex preserves the original standard output, adds no extra flags and waits for exit. Explicit `--json` still enables event tracking. Plain output provides status, elapsed time, and the token total when reported.
 
@@ -297,7 +301,7 @@ node $agydex doctor .
 | Failed call or crashed process | AgyDex extracts a short reason from CLI failure events and masks common credentials. Locks recover when the owner has exited. |
 | `agy --print` exits with 0 but no record appears | Print mode may deny MCP calls. Verify the completed tool event, actual response and matching completed record. The optional test below grants temporary permission for `codex_exec`. |
 
-Local settings, project switches, reasoning history, and usage records live under `~/.gemini/config/agydex/`. Usage records include call IDs, project folder names, models, Codex thread IDs, and hashed Antigravity root and child caller IDs. Manual aliases live in `session-names.json`. Host titles and short preview labels appear only in the local dashboard. They stay out of usage files and Codex prompts. AgyDex does not save prompts, plan text, answers, or raw command logs. Keep credentials out of the editor.
+Local settings, project switches, reasoning history, and usage records live under `~/.gemini/config/agydex/`. Usage records include call IDs, project folder names, models, Codex thread IDs, and hashed Antigravity root and child caller IDs. Manual aliases live in `session-names.json`. Host titles and short preview labels appear only in the local dashboard. They stay out of usage files and Codex prompts. AgyDex encrypts prompts and replies for [recovery](#shared-scheduling-and-recovery). It does not retain plan text or raw command logs. Keep credentials out of the editor.
 
 ## Development
 

@@ -36,7 +36,9 @@ async function setup(t,maxConcurrent=3) {
   const clients=[];
   t.after(async()=>{
     await Promise.allSettled(clients.map(c=>c.close()));
-    fs.rmSync(home,{recursive:true,force:true,maxRetries:5});
+    // Detached CLI tails may close just after the early result.
+    await until(()=>preflight(dir,()=>false).ready,'remaining tasks drained',12000);
+    await fs.promises.rm(home,{recursive:true,force:true,maxRetries:10});
   });
   fs.mkdirSync(project);
   fs.mkdirSync(path.join(config,'projects'),{recursive:true});
@@ -50,11 +52,11 @@ async function setup(t,maxConcurrent=3) {
   const start=name=>until(()=>exists(name+'.started'),name+' should start');
   const openGate=name=>fs.writeFileSync(file(name+'.open'),'');
   const get=name=>JSON.parse(fs.readFileSync(file(name),'utf8'));
-  async function open(inline=true) {
+  async function open(inline=true,extra={}) {
     const client=new Client({name:'test-host',version:'1'},{capabilities:inline?
       {extensions:{'io.modelcontextprotocol/ui':{mimeTypes:['text/html;profile=mcp-app']}}}:{}});
     const transport=new StdioClientTransport({command:process.execPath,args:[path.join(plugin,'dist/entry.cjs')],
-      cwd:home,env:{HOME:home,USERPROFILE:home,CODEX_HOME:path.join(home,'.codex'),PLUGIN_ROOT:plugin},stderr:'pipe'});
+      cwd:home,env:{HOME:home,USERPROFILE:home,CODEX_HOME:path.join(home,'.codex'),PLUGIN_ROOT:plugin,...extra},stderr:'pipe'});
     transport.stderr.resume();
     await client.connect(transport);
     clients.push(client);
@@ -86,7 +88,7 @@ async function setup(t,maxConcurrent=3) {
         assert.fail(e.message+' '+JSON.stringify({last,result,queue:(await stats('activity','')).queue}));
       }
     }
-    return {client,call,launch,state,status,stats,enable,signed};
+    return {client,call,launch,state,status,stats,enable,signed,pid:transport.pid};
   }
   const a=await open();
   await a.enable(true);
@@ -145,11 +147,14 @@ test('a rapid follow-up during CLI shutdown waits for the original thread withou
   const b=await open(false);
   const early=await a.launch({name:'early',tail:'exit'},[]);
   assert.equal((await early.result).structuredContent.cliExited,false);
+  const returned=Date.now();
   const follow=await a.launch({name:'follow'},[]);
   await a.status(follow,'queued');
   assert.equal((await a.state(follow)).queueReason,'thread');
   const independent=await b.launch({name:'unrelated'},[],randomUUID());
   assert.equal((await independent.result).content[0].text,'answer unrelated');
+  await sleep(Math.max(0,1800-(Date.now()-returned)));
+  assert.equal((await a.state(follow)).queueReason,'thread');
   assert.equal(exists('follow.started'),false);
   openGate('exit');
   assert.equal((await follow.result).content[0].text,'answer follow');
@@ -254,10 +259,10 @@ test('a quiet CLI stays observable without repeating text or forwarding tool dat
   assert.doesNotMatch(fs.readFileSync(history,'utf8'),/Wolfram|private|answer observed|checkedAt/i);
 });
 
-test('EOF cancels the effort-lock waiter before launch, even when a different call is active',async t=>{
-  const {a,open,project,dir,session,exists,start}=await setup(t);
+test('EOF preserves the effort-lock waiter and an active call',async t=>{
+  const {a,open,project,dir,session,exists,start,openGate}=await setup(t);
   const observer=await open();
-  const other=await a.launch({name:'witness',gate:'never'},['other.txt'],randomUUID());
+  const other=await a.launch({name:'witness',gate:'witness'},['other.txt'],randomUUID());
   await start('witness');
   const release=tryLock(stateFile(project,dir,'session',{session:digest(session)})+'.lock');
   assert.ok(release);
@@ -265,12 +270,15 @@ test('EOF cancels the effort-lock waiter before launch, even when a different ca
     const blocked=await a.launch({name:'late'},['result.txt']);
     await a.status(blocked,'queued');
     assert.equal((await a.state(blocked)).queueReason,'effort');
-    const close=a.client.close();
-    await observer.status(other,'cancelled');
-    release();
-    await Promise.all([close,other.result,blocked.result]);
+    await a.client.close();
+    await observer.status(other,'running');
     assert.equal(exists('late.started'),false);
-    assert.equal((await observer.stats('history')).rows.length,1);
+    release();
+    openGate('witness');
+    await Promise.all([other.result,blocked.result]);
+    await observer.status(other,'completed');
+    await observer.status(blocked,'completed');
+    assert.equal((await observer.stats('history')).rows.length,2);
   } finally { release(); }
 });
 
@@ -358,7 +366,7 @@ test('each answer remains separate and command failures stay in card details',as
   }
 });
 
-test('EOF drops a whole waiting connection without cancelling the owner on another connection',async t=>{
+test('EOF keeps queued headless requests under write and capacity constraints',async t=>{
   const {a,open,start,openGate,dir,exists}=await setup(t,1);
   const b=await open(false);
   const first=await a.launch({name:'owner',gate:'done'},['a']);
@@ -369,15 +377,226 @@ test('EOF drops a whole waiting connection without cancelling the owner on anoth
   assert.equal(preflight(dir,()=>false).running,3);
   await b.client.close();
   await Promise.all(waiters.map(job=>job.result));
-  await until(()=>queued(0),'queue should be empty');
+  assert.ok(await queued(2));
   assert.equal((await a.state(first)).status,'running');
-  assert.equal(preflight(dir,()=>false).running,1);
+  assert.equal(preflight(dir,()=>false).running,3);
   openGate('done');
   await first.result;
   await a.status(first,'completed');
   await until(()=>preflight(dir,()=>false).ready,'ticket released');
-  assert.equal(exists('capacity.started')||exists('other.started'),false);
-  assert.equal((await a.stats('history')).rows.length,1);
+  assert.ok(exists('capacity.started')&&exists('other.started'));
+  assert.equal((await a.stats('history')).rows.length,3);
+});
+
+
+// Each test uses a separate HOME, real entry/server/service processes and a
+// deterministic CLI. The fake host records notifications, never real chats.
+const mailRow=(dir,id)=>transaction(dir,db=>db.prepare('SELECT * FROM mail WHERE id=?').get(id),true);
+const startedCount=(dir,id)=>transaction(dir,db=>db.prepare("SELECT count(*) AS n FROM events WHERE id=? AND phase='running'").get(id).n,true);
+function agentFixture(home,session,fail=false){
+  fs.mkdirSync(path.join(home,'.gemini','antigravity','brain',session),{recursive:true});
+  const events=path.join(home,'notifications.jsonl');
+  fs.writeFileSync(path.join(home,'agentapi'),`
+    const fs=require('node:fs');
+    const [command,target,body]=process.argv.slice(2);
+    if(command==='get-conversation-metadata')console.log(JSON.stringify({conversation_id:target}));
+    else if(command==='send-message'){
+      fs.appendFileSync('notifications.jsonl',JSON.stringify({target,body})+'\\n');
+      if(${fail})process.exit(1);
+      console.log('{}');
+    }else process.exit(2);`);
+  return {env:{ANTIGRAVITY_AGENTAPI_EXE:process.execPath,ANTIGRAVITY_LS_ADDRESS:'offline-fixture'},
+    sent:()=>fs.existsSync(events)?fs.readFileSync(events,'utf8').trim().split('\n').map(s=>JSON.parse(s)):[]};
+}
+
+test('reconnect after gateway kill keeps CLI and write ownership, notifies once and redeems only in the verified conversation',async t=>{
+  const {a,open,openGate,start,get,dir,home,session}=await setup(t);
+  const fixture=agentFixture(home,session);
+  const job=await a.launch({name:'offline',gate:'release',increment:true,secret:'保密-π-1234'},['counter']);
+  const {callId:id,view}=job.prepared.structuredContent;
+  await start('offline');
+  assert.ok(a.pid>0&&a.pid!==process.pid);
+  process.kill(a.pid,'SIGKILL');
+  await job.result;
+  const [b,c]=await Promise.all([open(true,fixture.env),open(true,fixture.env)]);
+  await b.call('agydex_stats',{view:'projects'});
+  await c.call('agydex_stats',{view:'projects'});
+  await b.status(job,'running');
+  assert.equal(fixture.sent().length,0);
+  openGate('release');
+  await b.status(job,'completed');
+  await until(()=>mailRow(dir,id).delivery==='notified','agent notified',11000);
+  assert.equal(get('counter'),1);
+  assert.equal(startedCount(dir,id),1);
+  const notices=fixture.sent();
+  assert.equal(notices.length,1);
+  assert.equal(notices[0].target,session);
+  assert.doesNotMatch(notices[0].body,/保密|answer offline/);
+  const args=JSON.parse(notices[0].body.match(/\{.+\}/u)[0]);
+  const receive=(client,scope)=>client.call('codex_exec',client.signed('exec',args,scope));
+  assert.equal((await receive(b,randomUUID())).isError,true);
+  const replies=await Promise.all([receive(b),receive(c)]);
+  const valid=replies.filter(r=>!r.isError);
+  assert.equal(valid.length,1);
+  assert.equal(valid[0].content[0].text,'answer offline');
+  assert.equal(valid[0].structuredContent.callId,id);
+  assert.equal(valid[0].structuredContent.recovered,true);
+  await until(()=>mailRow(dir,id).delivery==='delivered','one handoff');
+  assert.equal((await receive(b)).isError,true);
+  const read=key=>c.call('codex_card_result',{view,key});
+  assert.equal((await read('0'.repeat(32))).isError,true);
+  assert.equal((await read(job.prepared._meta.resultKey)).structuredContent.answer,'answer offline');
+  assert.equal(startedCount(dir,id),1);
+  const raw=fs.readFileSync(path.join(dir,'scheduler.sqlite'));
+  for(const s of ['保密-π-1234','answer offline'])assert.equal(raw.includes(s),false);
+  assert.equal(fixture.sent().length,1);
+});
+
+test('reconnect restores prepared cards, then automatically attaches an offline reply to the original scope only',async t=>{
+  const {a,open,openGate,start,get,dir,session}=await setup(t);
+  const prompt=JSON.stringify({name:'handoff',increment:true,gate:'reconnect'});
+  const prepared=await a.call('codex_card',a.signed('card',{title:'handoff',prompt}));
+  const {card,callId:id}=prepared.structuredContent;
+  await a.client.close();
+  const b=await open();
+  const exec=()=>b.call('codex_exec',b.signed('exec',{card,effort:'xhigh'})).catch(()=>null);
+  const result=exec();
+  await start('handoff');
+  assert.ok((await exec()).isError);
+  await b.client.close();
+  await result;
+  openGate('reconnect');
+  await until(()=>mailRow(dir,id).result,'reply committed with zero MCP clients');
+  assert.equal(get('counter'),1);
+  const c=await open();
+  const prepare=scope=>c.call('codex_card',c.signed('card',{title:'next',prompt:'new task'},scope));
+  assert.equal((await prepare(randomUUID())).content.length,1);
+  const attached=await prepare(session);
+  assert.equal(attached.content.length,2);
+  assert.ok(attached.content[1].text.includes(id));
+  assert.match(attached.content[1].text,/answer handoff/);
+  assert.equal((await prepare(session)).content.length,1);
+  assert.equal(startedCount(dir,id),1);
+  assert.equal(mailRow(dir,id).delivery,'delivered');
+});
+
+test('reconnect after service crash past launch reports an interruption without replaying a possible write',async t=>{
+  const {a,dir,start,openGate,get}=await setup(t);
+  const job=await a.launch({name:'uncertain',gate:'crashed',increment:true},['counter']);
+  await start('uncertain');
+  const id=job.prepared.structuredContent.callId;
+  const worker=mailRow(dir,id).worker;
+  assert.ok(worker>0&&worker!==process.pid&&worker!==a.pid);
+  process.kill(worker,'SIGKILL');
+  openGate('crashed');
+  const report=await job.result;
+  assert.equal(report.isError,true);
+  assert.match(report.content[0].text,/未自动重跑/);
+  assert.equal(mailRow(dir,id).phase,'interrupted');
+  assert.equal(startedCount(dir,id),1);
+  assert.ok(get('counter')<=1);
+});
+
+
+test('reconnect to the same pending headless call joins its live worker and preserves the original callId',async t=>{
+  const {open,openGate,start,get,dir}=await setup(t);
+  const original=await open(false);
+  const spec={name:'headless',gate:'headless',increment:true};
+  const job=await original.launch(spec,['counter']);
+  await start('headless');
+  const id=transaction(dir,db=>db.prepare('SELECT id FROM mail WHERE card IS NULL').get().id,true);
+  await original.client.close();
+  await job.result;
+  const next=await open(false);
+  const again=await next.launch(spec,['counter']);
+  await until(()=>mailRow(dir,id).rejoined===1,'headless retry should reattach');
+  const duplicate=await next.launch(spec,['counter']);
+  assert.equal((await duplicate.result).isError,true);
+  openGate('headless');
+  const reply=await again.result;
+  assert.equal(reply.content[0].text,'answer headless');
+  assert.equal(reply.structuredContent.callId,id);
+  assert.equal(reply.content.length,1);
+  assert.equal(get('counter'),1);
+  assert.equal(startedCount(dir,id),1);
+  assert.equal(transaction(dir,db=>db.prepare('SELECT COUNT(*) AS n FROM mail').get().n,true),1);
+});
+
+test('reconnect treats a lost notification acknowledgement as ambiguous and never sends twice',async t=>{
+  const {open,openGate,start,dir,home,session}=await setup(t);
+  const original=await open(false);
+  const fixture=agentFixture(home,session,true);
+  const job=await original.launch({name:'noack',gate:'noack'},[]);
+  await start('noack');
+  const id=transaction(dir,db=>db.prepare('SELECT id FROM mail WHERE card IS NULL').get().id,true);
+  await original.client.close();
+  await job.result;
+  openGate('noack');
+  await until(()=>mailRow(dir,id).result,'saved despite disconnect');
+  const first=await open(false,fixture.env);
+  await first.call('agydex_stats',{view:'projects'});
+  await until(()=>mailRow(dir,id).delivery==='uncertain','unknown notification outcome',10000);
+  await first.client.close();
+  const second=await open(false,fixture.env);
+  await second.call('agydex_stats',{view:'projects'});
+  const args=JSON.parse(fixture.sent()[0].body.match(/\{.+\}/u)[0]);
+  const redeem=()=>second.call('codex_exec',second.signed('exec',args));
+  assert.equal((await redeem()).content[0].text,'answer noack');
+  assert.equal((await redeem()).isError,true);
+  assert.equal(fixture.sent().length,1);
+  assert.equal(startedCount(dir,id),1);
+  assert.equal(mailRow(dir,id).delivery,'delivered');
+});
+
+
+test('reconnect isolates child callers, enforces revocation and purges expired payloads',async t=>{
+  const {a,dir,open,openGate,start,project,session}=await setup(t);
+  const child=randomUUID();
+  const signed=(mode,args)=>({...args,...hookResult({hookEventName:'PreToolUse',workspacePaths:[project],
+    rootConversationId:session,conversationId:child,projectId:fs.readdirSync(path.resolve(dir,'../projects'))[0].slice(0,-5),
+    toolCall:{name:'mcp_agydex_agydex_codex_'+mode,args}},dir).overwrite});
+  const spec={name:'child',gate:'child'};
+  const make=()=>signed('card',{title:'child',prompt:JSON.stringify(spec)});
+  const prepared=await a.call('codex_card',make());
+  const {view,card,callId:id}=prepared.structuredContent;
+  const result=a.call('codex_exec',signed('exec',{card,effort:'xhigh'})).catch(()=>null);
+  await start('child');
+  await a.client.close();
+  await result;
+  openGate('child');
+  await until(()=>mailRow(dir,id).result,'offline child reply');
+  const b=await open();
+  const parent=await b.call('codex_card',b.signed('card',{title:'parent',prompt:'different'}));
+  assert.equal(parent.content.length,1);
+  await b.enable(false);
+  assert.equal((await b.call('codex_card',make())).isError,true);
+  await b.enable(true);
+  const childReply=await b.call('codex_card',make());
+  assert.match(childReply.content[1].text,/answer child/);
+  assert.equal(startedCount(dir,id),1);
+  transaction(dir,db=>db.prepare('UPDATE mail SET expires=0 WHERE id=?').run(id));
+  const read=await b.call('codex_card_result',{view,key:prepared._meta.resultKey});
+  assert.equal(read.isError,true);
+  await until(()=>!mailRow(dir,id),'expired task cleared');
+});
+
+test('reconnect skips damaged ciphertext without replay or starvation of another result',async t=>{
+  const {a,dir,open,start,openGate}=await setup(t);
+  const first=await a.launch({name:'damaged',gate:'all'},[]);
+  const second=await a.launch({name:'valid',gate:'all'},[]);
+  const ids=[first,second].map(j=>j.prepared.structuredContent.callId);
+  await Promise.all([start('damaged'),start('valid')]);
+  await a.client.close();
+  await Promise.all([first.result,second.result]);
+  openGate('all');
+  await until(()=>ids.every(id=>mailRow(dir,id).result),'offline pair committed');
+  transaction(dir,db=>db.prepare('UPDATE mail SET result=zeroblob(32),changed=0 WHERE id=?').run(ids[0]));
+  const b=await open();
+  const next=await b.call('codex_card',b.signed('card',{title:'read',prompt:'new'}));
+  assert.equal(next.content.length,3);
+  assert.match(next.content[1].text,/无法验证/);
+  assert.match(next.content[2].text,/answer valid/);
+  for(const id of ids)assert.equal(startedCount(dir,id),1);
 });
 
 const rounds=Number(process.env.AGYDEX_STRESS_ROUNDS??1);
@@ -430,7 +649,7 @@ for(let round=1;round<=rounds;round++)test('three MCP processes share three slot
   assert.ok(rows.every(r=>r.status==='completed'));
 });
 
-test('killing the elected MCP leaves other connections running and fences the interrupted queue entry',async t=>{
+test('killing the elected service recovers its never-started waiter exactly once',async t=>{
   const {a,open,dir,start,openGate,exists,get}=await setup(t,1);
   const leader=await open(),follower=await open();
   // Identify the dedicated backend started for this isolated client.
@@ -449,8 +668,7 @@ test('killing the elected MCP leaves other connections running and fences the in
   assert.ok(Number.isSafeInteger(pid)&&pid>0&&pid!==process.pid);
   assert.equal(elected(),pid);
   process.kill(pid,'SIGKILL');
-  assert.equal((await lost.result).isError,true);
-  await follower.status(lost,'interrupted');
+  const lostId=lost.prepared.structuredContent.callId;
   await until(()=>elected()!==pid,'a different dispatcher takes over');
   await a.status(owner,'running');
   assert.ok(!exists('lost.started')&&!exists('survivor.started'));
@@ -458,8 +676,9 @@ test('killing the elected MCP leaves other connections running and fences the in
   assert.equal((await owner.result).content[0].text,'answer original');
   assert.equal((await last.result).content[0].text,'answer survivor');
   await follower.status(last,'completed');
-  assert.equal(get('counter'),2);
+  assert.equal((await lost.result).content[0].text,'answer lost');
+  assert.equal(get('counter'),3);
   assert.equal(get('original.started').thread,get('survivor.started').thread);
-  assert.equal(exists('lost.started'),false);
+  assert.equal(transaction(dir,db=>db.prepare("SELECT count(*) AS n FROM events WHERE id=? AND phase='running'").get(lostId).n,true),1);
   await until(()=>preflight(dir,()=>false).ready,'no scheduling claims remain after takeover');
 });

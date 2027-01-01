@@ -20,10 +20,10 @@ const schema=`
   PRAGMA user_version=1;
 `;
 export const database=dir=>path.join(dir,'scheduler.sqlite');
-export function transaction(dir,fn,read=false) {
+export function transaction(dir,fn,read=false,timeout=80) {
   const db=new DatabaseSync(database(dir));
   try {
-    db.exec('PRAGMA busy_timeout=80; PRAGMA trusted_schema=OFF;');
+    db.exec(`PRAGMA busy_timeout=${timeout}; PRAGMA trusted_schema=OFF;`);
     db.exec(read?'BEGIN':'BEGIN IMMEDIATE');
     const version=db.prepare('PRAGMA user_version').get().user_version;
     if(!version&&!read) db.exec(schema);

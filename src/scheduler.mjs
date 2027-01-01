@@ -86,9 +86,12 @@ function plan(rows,limit) {
       // queued writer shouldn't grow the pool just because it had to wait.
       lane=row.pin??0;
       const main=taken.get(address(row,0));
-      // A follow-up can arrive during CLI shutdown after turn.completed.
-      // Give the main thread a short grace period, never stall real parallel work.
-      const closing=main?.returnedAt && now-main.returnedAt<1500;
+      // Preserve affinity for a follow-up already waiting at turn shutdown.
+      // A slow CLI tail cannot keep it pinned forever. New parallel requests
+      // after the initial grace period can still take another lane.
+      const arrival=row.queuedAt-main?.returnedAt;
+      const follow=arrival>=0&&arrival<1500;
+      const closing=main?.returnedAt && now-main.returnedAt<(follow?5000:1500);
       if(row.pin==null&&!closing) while(taken.has(address(row,lane))) lane++;
       if(lane>=16||taken.has(address(row,lane))) reason??='thread';
       else if(!reason||row.pin!=null) taken.set(address(row,lane),row);
@@ -100,9 +103,8 @@ function plan(rows,limit) {
   return decisions;
 }
 
-// Metadata only. The submitting runtime retains the prompt, the MCP reply
-// channel and its own CLI environment. A dispatcher never executes a peer's
-// command or sends a prompt from a database record.
+// Scheduling only sees metadata. The background worker owns the encrypted
+// request and must register its CLI before sending anything to stdin.
 function snapshot(dir,db,prune=false) {
   const ignored=new Set(),current=[];
   if(db) {
