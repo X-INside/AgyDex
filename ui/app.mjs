@@ -43,7 +43,7 @@ function sum(rows,fn) {
   const values=rows.map(fn).filter(n=>n!=null);
   return values.length?values.reduce((a,b)=>a+b,0):null;
 }
-let rows=[],queue=[],days=7,tab='tasks',recordSource='tasks',page=0,policy,loaded=false;
+let rows=[],queue=[],days=7,tab='tasks',page=0,policy,loaded=false;
 const periods={tasks:7,usage:7,records:7};
 const projects={tasks:'',usage:'',records:''};
 let grouped=false;
@@ -166,7 +166,6 @@ document.addEventListener('keydown',e=>{
 function setTab(next,readEditor=true) {
   setQuota(false);
   if(tab!==next) closeDetails();
-  if(next==='records'&&(tab==='tasks'||tab==='usage')) recordSource=tab;
   if(next!=='records') highlight='';
   tab=next;page=0;
   const home=tab==='tasks',history=tab==='records';
@@ -175,20 +174,17 @@ function setTab(next,readEditor=true) {
     setDays(periods[tab]);
     $('project').value=projects[tab];
   }
-  const primary=history?recordSource:tab;
+  const primary=history?'tasks':tab;
   root.querySelectorAll('[data-tab]').forEach(el=>el.setAttribute('aria-pressed',String(el.dataset.tab===primary)));
   $('preferences').setAttribute('aria-pressed',String(admin));
   $('secondary').hidden=!admin;
   for(const id of ['access','policy','settings','usage']) $(id).hidden=tab!==id;
-  $('scope').hidden=$('records').hidden=admin;
+  $('scope').hidden=admin;
+  $('records').hidden=!home&&!history;
+  if($('records').hidden) $('log').replaceChildren();
   $('active').hidden=!home||!$('tasks').childElementCount;
   $('session').hidden=$('status').hidden=$('recordTitle').hidden=$('back').hidden=!history;
-  put('back',recordSource==='usage'?'← 返回用量':'← 返回任务');
-  $('recentTabs').hidden=$('more').hidden=history;
-  // Both entry points use the same log, filters and event handlers.
-  (home?$('scope'):$('logTools')).prepend($('recentTabs'));
-  if(home) $('log').after($('logTools'));
-  else $('log').before($('logTools'));
+  $('recentTabs').hidden=$('more').hidden=!home;
   root.dataset.view=tab;
   if(readEditor&&(tab==='settings'||tab==='policy')&&!editing()) loadSettings();
   if(tab==='access') readProjects();
@@ -375,8 +371,8 @@ function draw() {
   const session=overview?'':$('session').value;
   const selected=rows.filter(r=>r.start>=from&&(!project||r.project===project)&&
     (!session||(session==='unknown'?!r.session:sessionKey(r)===session)));
+  if(tab==='usage') return drawTotals(selected);
   if(tab==='tasks') drawTasks();
-  if(tab==='usage') drawTotals(selected);
   drawLog(selected,overview);
   clocks();
 }
@@ -485,9 +481,8 @@ $('log').addEventListener('toggle',event=>{
 function disclosure(label) {
   return '<span class="fold"><span class="whenClosed">'+label+'</span><span class="whenOpen">收起</span>'+icon('down')+'</span>';
 }
-function table(items,overview) {
-  const compact=tab==='tasks'&&overview;
-  const heading=compact?'':'<div class="grid heading">'+cells(['时间',overview?'会话':'项目','类型 / 档位','状态','输入 Token','输出 Token',''])+'</div>';
+function table(items,compact) {
+  const heading=compact?'':'<div class="grid heading">'+cells(['时间','项目','类型 / 档位','状态','输入 Token','输出 Token',''])+'</div>';
   return heading+items.map(r=>{
     const state=r.status;
     const status=replyStatus(r)||statuses[state];
@@ -495,13 +490,13 @@ function table(items,overview) {
     const name=esc(callerName(r));
     const ordinal=counts.get(r.session)>1?'<small class="order">第 '+ordinals.get(r.id)+' 次</small>':'';
     const kind=(r.mode==='exec'?'执行':r.mode==='edit'?'修改':'审查')+' · '+r.effort;
-    const caller=overview?'<span class="caller"><b title="'+name.replaceAll('"','&quot;')+'">'+name+'</b>'+ordinal+'</span>':cells([r.project]);
+    const caller=compact?'<span class="caller"><b title="'+name.replaceAll('"','&quot;')+'">'+name+'</b>'+ordinal+'</span>':cells([r.project]);
     const mark=state==='completed'?icon('check'):state==='running'?'':icon('alert');
     const result='<span class="state '+state+'">'+mark+status+'</span>';
     const summary=compact?
       '<summary class="callRow"><span class="subject">'+caller+'<small>'+esc(r.project)+' · '+date(r.start)+'</small></span>'+
       result+'<time>'+elapsed(r.end?r.end-r.start:null)+'</time>':
-      '<summary class="grid"><span>'+date(r.start)+(overview?'':ordinal)+'</span>'+caller+cells([kind])+result+cells([number(t?.input),number(t?.output)]);
+      '<summary class="grid"><span>'+date(r.start)+ordinal+'</span>'+caller+cells([kind])+result+cells([number(t?.input),number(t?.output)]);
     return '<details data-call="'+r.id+'" data-key="call-'+r.id+'">'+summary+
       disclosure('详情')+'</summary><div class="callFacts"><div class="breakdown">'+
       cells([callerSource(r)+' · '+callerName(r),...(r.caller?['主会话「'+sessionName(r)+'」']:[]),
@@ -530,14 +525,13 @@ function drawLog(selected,overview) {
   const layout=tab+(recent?'-recent':'');
   const preserve=$('log').dataset.layout===layout&&!focusCall;
   $('log').dataset.layout=layout;
-  $('log').classList.toggle('recent',recent);
   $('recent').setAttribute('aria-pressed',String(!grouped));
   $('grouped').setAttribute('aria-pressed',String(grouped));
   const filter=overview?'':$('status').value;
   const calls=selected.filter(({status})=>!filter||
     (filter==='other'?!['completed','running','blocked'].includes(status):status===filter));
   // Running tasks already have a live row on the home page.
-  const items=recent?(tab==='tasks'?calls.filter(r=>r.status!=='running'):calls):groupSessions(calls);
+  const items=recent?calls.filter(r=>r.status!=='running'):groupSessions(calls);
   put('recordTitle','调用记录 · '+calls.length+' 次');
   const size=overview?5:15;
   const pages=Math.ceil(items.length/size);
@@ -615,6 +609,7 @@ async function local(auto=false) {
     liveRows.clear();
     for(const r of rows) if(r.status==='running') liveRows.set(r.id,r);
     if(live) {
+      if($('records').hidden) return;
       if(tab==='tasks') drawTasks();
       for(const r of data.changes) {
         const detail=$('log').querySelector('[data-call="'+r.id+'"]');
@@ -917,7 +912,7 @@ async function refresh() {
 root.querySelectorAll('[data-tab]').forEach(el=>el.onclick=()=>setTab(el.dataset.tab));
 $('preferences').onclick=()=>setTab('settings');
 $('back').onclick=()=>{
-  setTab(recordSource);
+  setTab('tasks');
   $('more').focus({preventScroll:true});
 };
 function setDays(n) {
@@ -934,8 +929,8 @@ $('usageInfo').onclick=()=>{
 $('recent').onclick=()=>{grouped=false;draw();};
 $('grouped').onclick=()=>{grouped=true;draw();};
 $('more').onclick=()=>{
-  projects.records=projects[tab];
-  periods.records=periods[tab];
+  projects.records=projects.tasks;
+  periods.records=periods.tasks;
   $('session').value='';
   $('status').value='';
   setTab('records');

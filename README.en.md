@@ -261,7 +261,7 @@ AgyDex opens on 任务 (Tasks). Select 全部调用 (All calls) to open the call
 
 运行环境 shows the detected CLI version. Expand CLI 路径 to see how AgyDex located the CLI and its full path. Automatic detection works for most installations. To choose among multiple installations, set `codexPath` in `~/.gemini/config/agydex.json` to the absolute path of the executable. Antigravity uses the fixed MCP tool name `codex_exec` for background delegations.
 
-任务 (Tasks) and 用量 (Usage) keep separate filters. 全部调用 carries the selected project and date into the history. Use the back button to return to the original tab. The dashboard uses the colors and fonts supplied by Antigravity when available. To lock the panel to a light or dark theme, open 设置 → 插件设置.
+任务 (Tasks) and 用量 (Usage) keep separate filters. Usage shows totals and trends only. To inspect individual calls, select 全部调用 (All calls) on the Tasks tab. The history inherits the project and date filters from Tasks. The dashboard uses the colors and fonts supplied by Antigravity when available. To lock the panel to a light or dark theme, open 设置 → 插件设置.
 
 **Live tasks** · Click a task name to open its call, or the arrow to inspect activity and command counts. If the conversation is unknown, the dashboard shows only that call. Incremental updates preserve collapsed groups. A progress bar appears only when the CLI emits structured plan steps with completion states. It counts finished steps in the current plan, which can change. Progress tracking leaves the prompt untouched and makes no requests to the model.
 

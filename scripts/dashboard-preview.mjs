@@ -131,11 +131,22 @@ try {
   const click=sel=>loc(sel).first().click();
   const choose=(sel,val)=>loc(sel).selectOption(val);
   const go=async tab=>{
-    if(tab==='records')return click('#more');
+    if(tab==='records'){
+      await click('[data-tab=tasks]');
+      return click('#more');
+    }
     if(!await loc('[data-tab='+tab+']').isVisible())await click('#preferences');
     await click('[data-tab='+tab+']');
   };
   const setWidth=width=>page.setViewportSize({width,height:2000});
+  async function checkUsageView(){
+    assert.ok(await loc('#usage').isVisible());
+    assert.ok(await loc('#scope .filters').isVisible());
+    for(const id of ['recentTabs','records','more','back','session','status']){
+      assert.equal(await loc('#'+id).isVisible(),false,id+' visible on Usage');
+    }
+    assert.equal(await loc('#log [data-call]').count(),0);
+  }
   async function settingsPreview(label){
     await page.mouse.move(0,0);
     const box=await loc('.preferences').boundingBox();
@@ -256,11 +267,18 @@ try {
   assert.equal(await loc('#project').inputValue(),'Checkout');
   await click('#back');
   await go('usage');
+  await checkUsageView();
   assert.equal(await loc('#project').inputValue(),'');
   assert.equal(await loc('#period').inputValue(),'7');
   await choose('#project','Checkout');
-  await choose('#period','30');
-  assert.deepEqual(await loc('.recent .state').allTextContents(),['已完成','已完成']);
+  await choose('#period','1');
+  await click('#refresh');
+  await loc('#refresh:enabled').waitFor();
+  await checkUsageView();
+  assert.equal(await loc('#calls').innerText(),'2 次');
+  assert.ok(await loc('#chart').isVisible());
+  await go('tasks');
+  assert.deepEqual(await loc('.callRow .state').allTextContents(),['已完成','已完成']);
   assert.equal(await loc('#review').count(),0);
   await click('#more');
   assert.equal(await loc('#project').inputValue(),'Checkout');
@@ -287,7 +305,7 @@ try {
   await shot('command-details');
   await click('#back');
   assert.equal(await loc('[data-call][open]').count(),0);
-  await go('tasks');
+  assert.equal(await loc('[data-tab=tasks]').getAttribute('aria-pressed'),'true');
   assert.equal(await loc('#period').inputValue(),'30');
   await click('#tasks summary');
   await choose('#project','');
@@ -299,6 +317,9 @@ try {
   await click('#aliasCancel');
   await click('#recent');
   await go('usage');
+  await checkUsageView();
+  assert.equal(await loc('#project').inputValue(),'Checkout');
+  assert.equal(await loc('#period').inputValue(),'1');
   await choose('#project','');
   await choose('#period','7');
   await click('#usageInfo');
@@ -310,6 +331,7 @@ try {
     for(const tab of ['tasks','usage','records','access','settings','policy']){
       await setWidth(1024);
       await go(tab);
+      if(tab==='usage')await checkUsageView();
       if(tab==='access')await loc('.projectRow').first().waitFor();
       if(tab==='policy'){
         await loc('#login').filter({hasText:'已登录'}).waitFor();
@@ -498,6 +520,10 @@ try {
   }
   await page.evaluate(()=>{window.fixture.quota({limits:[]});window.fixture.load([]);});
   await click('#refresh');
+  await loc('#coverage').filter({hasText:'暂无记录'}).waitFor();
+  await checkUsageView();
+  assert.equal(await loc('#chart').isVisible(),false);
+  await go('tasks');
   await loc('.empty').waitFor();
   await click('#quota');
   await loc('#limits').filter({hasText:'暂时无法'}).waitFor();
@@ -533,6 +559,10 @@ try {
     await switchTab('answer');
     await pane('answer').filter({hasText:'回复内容 a0000002'}).waitFor();
     assert.deepEqual(await reads(),['answer']);
+    await go('usage');
+    await checkUsageView();
+    await go('tasks');
+    assert.equal(await loc('#log .callRow').count(),5);
     assert.equal(await page.evaluate(()=>window.fixture.connections),1);
     console.log('Panel and both drafts migrated from '+oldVersion+' to '+current);
   }
