@@ -171,6 +171,20 @@ try {
     await click('[data-tab='+tab+']');
   };
   const setWidth=width=>page.setViewportSize({width,height:2000});
+  async function checkRow(selector,open=false) {
+    const summary=loc(selector).first();
+    await page.mouse.move(0,0);
+    if(!open)await summary.hover();
+    assert.ok(await summary.evaluate((el,open)=>{
+      const row=el.parentElement,style=getComputedStyle(el);
+      const outer=row.getBoundingClientRect(),inner=el.getBoundingClientRect();
+      const transparent=node=>getComputedStyle(node).backgroundColor==='rgba(0, 0, 0, 0)';
+      return row.open===open&&el.matches(':hover')!==open&&
+        inner.top-outer.top-row.clientTop===4&&(open||outer.bottom-inner.bottom===4)&&
+        style.paddingInline==='12px'&&style.borderRadius==='6px'&&style.boxShadow==='none'&&
+        !transparent(el)&&transparent(row)&&(!open||transparent(row.lastElementChild));
+    },open),selector+(open?' open':' hover'));
+  }
   async function checkSegments(active) {
     const button=loc(active);
     assert.equal(await button.getAttribute('aria-pressed'),'true');
@@ -227,12 +241,14 @@ try {
   assert.equal(await loc('#log .state.running').count(),0);
   assert.match(await loc('.taskMeta').innerText(),/AgyDex · gpt-6.3-astra · MAX/);
   await shot('first-load');
+  await checkRow('.callRow');
   await click('.callRow');
   const call=loc('#log [data-call]').first();
   const pane=name=>call.locator('[data-pane="'+name+'"]');
   const switchTab=name=>call.locator('button[aria-controls$="-'+name+'"]').click();
   const reads=()=>page.evaluate(()=>window.fixture.textReads.map(a=>a.view));
   await pane('progress').locator('.commentary').waitFor();
+  await checkRow('.callRow',true);
   assert.deepEqual(await call.locator('.switch button').allTextContents(),['进展','时间线','结果','Prompt','明细']);
   assert.equal(await pane('facts').isVisible(),false);
   assert.equal(await call.locator('.stepsLog').count(),0);
@@ -304,8 +320,10 @@ try {
   const livePane=name=>live.locator('[data-pane="'+name+'"]');
   const liveTab=name=>live.locator('button[aria-controls$="-'+name+'"]');
   const baseline=await reads();
+  await checkRow('#tasks summary');
   await click('#tasks summary b');
   await livePane('progress').locator('.commentary').waitFor();
+  await checkRow('#tasks summary',true);
   assert.equal(await loc('[data-tab=tasks]').getAttribute('aria-pressed'),'true');
   assert.equal(await loc('#dashboard').getAttribute('data-view'),'tasks');
   assert.equal(await loc('#tasks summary button').count(),0);
@@ -397,10 +415,14 @@ try {
   assert.equal(await loc('#log [data-call]').count(),2);
   assert.equal(await loc('#log [data-call][open]').count(),0);
   assert.equal(await loc('.session>summary>.fold').first().innerText(),'展开');
+  await checkRow('.session>summary');
   await click('.session>summary');
+  await checkRow('.session>summary',true);
   assert.equal(await loc('.session>summary>.fold').first().innerText(),'收起');
   assert.equal(await loc('#log [data-call]>summary>.fold').first().innerText(),'详情');
+  await checkRow('.sessionCalls summary');
   await click('#log [data-call]>summary');
+  await checkRow('.sessionCalls summary',true);
   assert.equal(await loc('#log [data-call]>summary>.fold').first().innerText(),'收起');
   assert.equal(await loc('#log [data-call][open]').count(),1);
   await click('#log [data-call][open] button[aria-controls$="-facts"]');
@@ -420,9 +442,26 @@ try {
   await choose('#period','7');
   await click('#grouped');
   await loc('.session').first().waitFor();
-  await click('[data-alias]');
+  const alias=loc('[data-alias]').first();
+  const aliasOpacity=()=>alias.evaluate(b=>getComputedStyle(b).opacity);
+  await page.mouse.move(0,0);
+  assert.equal(await aliasOpacity(),'0');
+  const firstSession=loc('.session>summary').first();
+  const bounds=await firstSession.boundingBox();
+  await firstSession.hover();
+  assert.equal(await aliasOpacity(),'1');
+  assert.deepEqual(await firstSession.boundingBox(),bounds);
+  await alias.click();
   await loc('#aliasDialog').waitFor();
   await click('#aliasCancel');
+  await page.mouse.move(0,0);
+  await firstSession.press('Tab');
+  assert.ok(await alias.evaluate(b=>b===document.activeElement));
+  assert.equal(await aliasOpacity(),'1');
+  await alias.press('Enter');
+  await loc('#aliasDialog').waitFor();
+  await page.keyboard.press('Escape');
+  assert.equal(await loc('.session[open]').count(),0);
   await click('#chronological');
   await go('usage');
   await checkUsageView();
@@ -504,7 +543,8 @@ try {
         await session.locator('.sessionCalls').waitFor();
         assert.ok(await session.evaluate(el=>{
           const outer=el.getBoundingClientRect(),inside=el.querySelector('.sessionCalls').getBoundingClientRect();
-          return inside.left>outer.left&&inside.bottom<outer.bottom&&el.nextElementSibling.getBoundingClientRect().top>outer.bottom;
+          const next=el.nextElementSibling.querySelector('summary').getBoundingClientRect();
+          return inside.left>outer.left&&inside.bottom<outer.bottom&&next.top-outer.bottom>=4;
         }));
         await summary.blur();
         await shot('group-'+theme);
@@ -678,8 +718,10 @@ try {
   await page.evaluate(()=>window.fixture.queue());
   await otherQueued.waitFor({state:'detached'});
   await check('queue');
+  await checkRow('.queued summary');
   await click('.queued summary');
   await queuePane('progress').filter({hasText:'写入范围'}).waitFor();
+  await checkRow('.queued summary',true);
   assert.deepEqual(await queuedCard.locator('.switch button').allTextContents(),['进展','时间线','结果','Prompt','明细']);
   assert.equal(await queuedCard.locator('.badge').innerText(),'等待写入');
   assert.equal(await queuedCard.locator('summary time').innerText(),'00:23');
@@ -793,6 +835,18 @@ try {
   assert.equal(await loc('#log .session').count(),10);
   await click('#prev');
   assert.equal(await loc('#log .session').count(),15);
+  const second=loc('.session>summary').nth(1);
+  await second.hover();
+  for(const state of ['hover','expanded']){
+    if(state==='expanded'){
+      await second.click();
+      await page.mouse.move(0,0);
+      await second.evaluate(el=>Promise.all(el.getAnimations({subtree:true}).map(a=>a.finished)));
+    }
+    const third=await loc('.session').nth(2).boundingBox();
+    await page.screenshot({path:output+'/sessions-'+state+'.png',clip:{x:0,y:0,width:1136,height:Math.ceil(third.y+third.height)}});
+  }
+  await second.click();
   await choose('#session','0000000000000025');
   assert.equal(await loc('#log .session[open]').count(),1);
   assert.equal(await loc('#pagination').isVisible(),false);
@@ -822,6 +876,18 @@ try {
   await click('#quota');
   await loc('#limits').filter({hasText:'暂时无法'}).waitFor();
   await check('empty');
+  // Touch users need to see and tap the alias action without a hover first.
+  const touch=await browser.newPage({hasTouch:true,viewport:{width:360,height:800}});
+  await touch.setContent('<style>body{margin:0}iframe{border:0;width:100%;height:100vh}</style><iframe></iframe>');
+  await touch.evaluate(host,{html,initial});
+  const mobile=touch.frameLocator('iframe');
+  await mobile.locator('#grouped').tap();
+  const touchAlias=mobile.locator('[data-alias]').first();
+  assert.equal(await touchAlias.evaluate(b=>getComputedStyle(b).opacity),'1');
+  await touchAlias.tap();
+  await mobile.locator('#aliasDialog').waitFor();
+  assert.equal(await mobile.locator('.session[open]').count(),0);
+  await touch.close();
   // Exercise the actual previous dashboard's swap code against the new bundle.
   if(process.env.PREVIOUS_DASHBOARD) {
     const previous=fs.readFileSync(process.env.PREVIOUS_DASHBOARD,'utf8');
