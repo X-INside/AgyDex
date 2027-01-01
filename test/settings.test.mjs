@@ -14,6 +14,26 @@ const dir=fs.mkdtempSync(path.join(os.tmpdir(),'bridge-settings-'));
 test.after(()=>fs.rmSync(dir,{recursive:true,force:true}));
 const base='codex exec --model {model} --effort {effort}';
 
+test('the Chinese defaults follow the active policy and replace only the exact previous template',()=>{
+  const root=fs.mkdtempSync(path.join(dir,'zh-'));
+  const old='Delegate implementation, data, training, evaluation or debugging to Codex (persistent thread per conversation and project, extra threads for parallel work). '+
+    'Send the current goal, scope and acceptance criteria. Codex manages resources. Review code and raw evidence per task. '+
+    'Decide how to proceed on blockers. Never auto-retry, retune or rerun experiments without authorization. gpt-6.3-astra. Effort is fixed at max.';
+  const stock={model:'gpt-6.3-astra',effortMode:'max',threadMode:'pool',description:old,command:defaults.command};
+  fs.writeFileSync(settingsFile(root),JSON.stringify(stock));
+  const updated=readSettings(root);
+  assert.equal(updated.description,'将重实现工作、数据处理、训练、评估或调试任务交由 Codex 处理（每个对话和项目对应一个持久线程，并行任务使用额外线程）。发送当前目标、范围和验收标准。由 Codex 管理资源。按任务审查代码与原始佐证材料。遇到阻碍时决定后续处理方式。模型用gpt-6.3-astra max。');
+  assert.equal(updated.prefixMode,'thread');
+  const changed=saveSettings({...updated,effortMode:'auto',threadMode:'ephemeral'},root);
+  assert.match(changed.description,/独立的临时线程.*按难度选择 xhigh 或 max，同一对话内不降档/);
+  assert.doesNotMatch(defaultDescription({...changed,identityMode:'call'}),/不降档/);
+  fs.writeFileSync(settingsFile(root),JSON.stringify({...stock,description:old+' Custom.',promptPrefix:'',prefixMode:'always'}));
+  const custom=readSettings(root);
+  assert.equal(custom.description,old+' Custom.');
+  assert.equal(custom.promptPrefix,'');
+  assert.equal(custom.prefixMode,'always');
+});
+
 test('new and pre-policy settings use conversation mode while explicit choices survive upgrades',()=>{
   const root=fs.mkdtempSync(path.join(dir,'default-'));
   assert.equal(readSettings(root).identityMode,'session');

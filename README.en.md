@@ -142,7 +142,7 @@ Clients without MCP Apps, including the agy CLI, continue to call `codex_exec` i
 
 The plugin sends `prompt` over UTF-8 stdin without forwarding the full Antigravity chat. By default, an [editable prompt prefix](src/delegation.mjs) precedes the original text once per Codex thread. Resumed threads receive it only if missing or changed. Each ephemeral call starts fresh. Delegations use your Codex account and can consume quota.
 
-The default prefix asks Codex to carry out the task and report results, evidence and limitations objectively. When blocked, Codex lists the decisions still needed. The Antigravity conversation retains decision-making authority and asks Codex for recommendations only when the user explicitly requests them.
+The default prefix asks Codex to work within the current scope and report results objectively, including key code or paths to raw metrics when relevant. Codex offers recommendations only when the user explicitly requests them. The Antigravity conversation retains decision-making authority.
 
 ## Parallel tasks and individual results
 
@@ -193,7 +193,7 @@ node dist/server.cjs receipts $conversationId --follow
 
 Each line is one JSON object with `task`, `step`, `at` and `result`. Follow mode replays existing receipts and emits each task ID once until Ctrl+C. Only this explicit command reads the requested session's local notification log. The parser supports the format observed in agy 1.6.5. Missing or truncated logs and host format changes can affect results. Output may contain sensitive replies.
 
-**Blocked tasks** · Codex manages resources. If it cannot safely continue, it ends the turn and reports the cause, progress, decisions needed and any relevant availability. A final reply beginning with `[AGYDEX_BLOCKED]` on its own line followed by a report returns status `blocked` after the turn completes and the CLI exits successfully. The main conversation can resume via the original `callId`. AgyDex does not automatically retry or kill unresponsive commands. Custom output options `--json`, `-o`, `--output-last-message` and `--output-schema` preserve raw input and skip this protocol.
+**Blocked tasks** · Codex manages resources unless the main conversation specifies otherwise. It fixes minor problems independently. When an issue needs the user's attention, Codex ends the turn and reports the cause, progress and decisions needed. A final reply beginning with `[AGYDEX_BLOCKED]` on its own line followed by a report returns status `blocked` after the turn completes and the CLI exits successfully. The main conversation can resume via the original `callId`. AgyDex does not automatically retry or kill unresponsive commands. Custom output options `--json`, `-o`, `--output-last-message` and `--output-schema` preserve raw input and skip this protocol.
 
 **Task status** · Other successful Codex exits show as completed. An early reply shows as delivered with `cliExited` set to `false` and status `returned` until the process exits. Expand a card or history entry to see command counts and recorded exit codes. Nonzero or missing command exit codes do not change the task status. This also applies to historical records.
 
@@ -260,7 +260,7 @@ The dashboard checks both local Antigravity indices. Without a title or alias, i
 
 **Codex CLI prompt prefix** applies to all projects. Edit it under 插件设置 → 调用工具 → Codex CLI 提示词前缀. Each thread, including parallel threads, receives the prefix on first use and again on its next task after a change. Running tasks are unaffected. Select 每次委派 to send it on every call. AgyDex separates the prefix from the task with a blank line and performs no variable substitution. Keep secrets out of the prefix.
 
-Save an empty prefix to turn it off. Existing threads keep their history. 恢复默认 resets the text and frequency when saved. Updates preserve custom text and the disabled state. The default asks Codex to consider task requirements, actual load and sharing restrictions before deciding whether work can run concurrently. Keep the `[AGYDEX_BLOCKED]` instruction if you want Codex to flag blocked tasks.
+Save an empty prefix to turn it off. Existing threads keep their history. 恢复默认 resets the text and frequency when saved. Updates preserve custom text and the disabled state. Keep the `[AGYDEX_BLOCKED]` instruction if you want Codex to flag blocked tasks.
 
 The [command editor](src/settings.mjs) takes one `codex exec` command with exactly one `--model {model}` and one `--effort {effort}`. Arguments are passed directly without a shell. Changes apply to subsequent calls.
 

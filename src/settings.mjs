@@ -29,12 +29,20 @@ function previousDescription(options) {
     'with a persistent thread per verified conversation and project. Parallel calls may use separate threads. '+
     'For a specific follow-up, pass its AgyDex callId as continuation. Use continuation="ephemeral" for isolated reviews.');
 }
-export function defaultDescription(options) {
+function englishDescription(options) {
   const mode=options.threadMode==='ephemeral'?'isolated context':'persistent thread per conversation and project, extra threads for parallel work';
   return 'Delegate implementation, data, training, evaluation or debugging to Codex ('+mode+'). '+
     'Send the current goal, scope and acceptance criteria. Codex manages resources. '+
     'Review code and raw evidence per task. Decide how to proceed on blockers. Never auto-retry, retune or rerun experiments without authorization. '+
     options.model+'. '+effortDescription(options);
+}
+export function defaultDescription({model,effortMode,identityMode,threadMode}) {
+  const threads=threadMode==='ephemeral'?'每次调用使用独立的临时线程':'每个对话和项目对应一个持久线程，并行任务使用额外线程';
+  const effort=effortMode==='auto'?'，按难度选择 xhigh 或 max'+
+    (identityMode==='call'?'':identityMode==='session'?'，同一对话内不降档':'，同一任务系列内不降档'):' '+effortMode;
+  return '将重实现工作、数据处理、训练、评估或调试任务交由 Codex 处理（'+threads+'）。'+
+    '发送当前目标、范围和验收标准。由 Codex 管理资源。按任务审查代码与原始佐证材料。遇到阻碍时决定后续处理方式。'+
+    '模型用'+model+effort+'。';
 }
 const oldCommand='codex exec --model {model} --effort {effort} --no-read-memories --disable apps --disable plugins --ephemeral --skip-git-repo-check';
 const base=preferences.parse({});
@@ -92,7 +100,7 @@ function validate(input) {
   if(options.promptPrefix.includes('\0')) throw Error('提示词前缀不能包含空字符。');
   const normalized=description.replaceAll('\r\n','\n');
   const strict={...options,identityMode:'strict'};
-  const templates=[originalDescription,oldDescription,previousDescription,defaultDescription];
+  const templates=[originalDescription,oldDescription,previousDescription,englishDescription,defaultDescription];
   const legacy=templates.some(make=>make(options)===normalized||
     input.identityMode===undefined&&make(strict)===normalized||
     input.threadMode===undefined&&make({...options,threadMode:'ephemeral'})===normalized);

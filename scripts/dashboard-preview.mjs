@@ -4,12 +4,13 @@ import fs from 'node:fs';
 import assert from 'node:assert/strict';
 import {pathToFileURL} from 'node:url';
 import {defaultPromptPrefix} from '../src/delegation.mjs';
+import {defaults,defaultDescription} from '../src/settings.mjs';
 const {chromium}=await import(process.env.PLAYWRIGHT_MODULE?pathToFileURL(process.env.PLAYWRIGHT_MODULE):'playwright');
 const html=fs.readFileSync('dist/app.html','utf8');
 const output='dist/dashboard-preview';
 fs.mkdirSync(output,{recursive:true});
 
-function host({html,defaultPromptPrefix}) {
+function host({html,initial}) {
   const panel=document.querySelector('iframe');
   const now=Date.now(),minute=60000;
   const ago=d=>{const date=new Date(now);date.setDate(date.getDate()-d);return +date;};
@@ -40,9 +41,7 @@ function host({html,defaultPromptPrefix}) {
   ];
   rows[7].total=90000;
   rows[6].replyAt=null;
-  const settings={description:'从当前项目调用 Codex CLI。\n核对工作区、模型和推理强度。',command:'codex exec --model {model} --effort {effort}',
-    model:'gpt-6.3-astra',effortMode:'auto',identityMode:'session',threadMode:'pool',maxConcurrent:3,followTheme:true,theme:'light',
-    promptPrefix:defaultPromptPrefix,prefixMode:'thread',longMinutes:15,idleMinutes:3,revision:'0'};
+  const settings={...initial,revision:'0'};
   const config={settings,defaults:{...settings},models:[{model:settings.model,levels:['xhigh','max']}]};
   const projects=['AgyDex','Checkout',long].map((name,i)=>({name,roots:['C:/Projects/'+name],id:i+'',enabled:!i,revision:'test'}));
   let quota={limits:[{left:92,minutes:10080,reset:now+604800000}],updated:now},queue=[];
@@ -108,7 +107,9 @@ try {
   page.on('pageerror',e=>errors.push(e.message));
   page.setDefaultTimeout(4500);
   await page.setContent('<style>body{margin:0}iframe{border:0;width:100%;height:100vh}</style><iframe></iframe>');
-  await page.evaluate(host,{html,defaultPromptPrefix});
+  const initial={...defaults,effortMode:'max'};
+  initial.description=defaultDescription(initial);
+  await page.evaluate(host,{html,initial});
   const frame=page.frameLocator('iframe');
   const loc=sel=>frame.locator(sel);
   const click=sel=>loc(sel).first().click();
@@ -251,6 +252,9 @@ try {
   await click('#themeLight');
   await loc('html[data-theme=light]').waitFor();
   await choose('#idleMinutes','5');
+  await loc('#description').fill('自定义工具描述');
+  await click('#resetDescription');
+  assert.equal(await loc('#description').inputValue(),initial.description);
   assert.equal(await loc('#promptPrefix').inputValue(),defaultPromptPrefix);
   await loc('#promptPrefix').fill('');
   assert.ok(await loc('#prefixMode').isDisabled());

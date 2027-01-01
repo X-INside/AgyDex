@@ -196,7 +196,7 @@ test('upgrade migrates only the stock template, preserves custom instructions an
   assert.equal(migrated.command,defaults.command);
   assert.equal(migrated.threadMode,'pool');
   assert.equal(migrated.maxConcurrent,9);
-  assert.match(migrated.description,/persistent thread/);
+  assert.match(migrated.description,/持久线程/);
   const first=await run();
   const paused=saveSettings({...migrated,threadMode:'ephemeral'},dir);
   assert.equal((await run()).route,'ephemeral');

@@ -80,8 +80,8 @@ test('built plugin negotiates stdio, advertises tools and rejects extra flags, w
     assert.ok(!(await read('history','')).rows[0].alias);
     assert.deepEqual(tools.filter(t=>t._meta?.ui?.visibility?.[0]!=='app').map(t=>t.name),['codex_exec']);
     const tool=tools.find(t=>t.name==='codex_exec');
-    assert.match(tool.description,/Codex manages resources/);
-    assert.match(tool.description,/blockers/);
+    assert.match(tool.description,/由 Codex 管理资源/);
+    assert.match(tool.description,/遇到阻碍时决定后续处理方式/);
     assert.ok(tool.description.length<500);
     const fetchSettings=async()=>(await client.callTool({name:'agydex_stats',arguments:{view:'settings'}})).structuredContent;
     const save=async args=>(await client.callTool({name:'agydex_settings',arguments:args})).structuredContent;
@@ -92,7 +92,8 @@ test('built plugin negotiates stdio, advertises tools and rejects extra flags, w
     assert.equal(settings.longMinutes,15);
     assert.equal(settings.maxConcurrent,3);
     assert.equal(settings.prefixMode,'thread');
-    assert.match(settings.promptPrefix,/客观汇报结果、证据和局限。除非用户明确要求，否则不提供建议。决策留给主会话/);
+    assert.match(settings.promptPrefix,/客观汇报结果。除非用户明确要求，否则不提供建议。决策留给主会话/);
+    assert.match(settings.promptPrefix,/自行安排资源，除非主会话指定。\n遇到小问题自行修复/);
     assert.match(settings.promptPrefix,/\[AGYDEX_BLOCKED\]/);
     assert.equal(settings.promptPrefix,defaults.promptPrefix);
     assert.match((await save({...settings,promptPrefix:'bad\0input'})).error,/空字符/);
@@ -109,7 +110,7 @@ test('built plugin negotiates stdio, advertises tools and rejects extra flags, w
     const updated=(await client.listTools()).tools.find(t=>t.name==='codex_exec');
     assert.equal(updated.inputSchema.properties.model.const,selected.model);
     assert.ok(!updated.inputSchema.required.includes('effort'));
-    assert.match(updated.description,/fixed at high/);
+    assert.ok(updated.description.endsWith('模型用'+selected.model+' high。'));
     const check=(await client.callTool({name:'codex_doctor',arguments:{}})).structuredContent;
     assert.equal(check.model,selected.model);
     assert.equal(check.max_concurrent,5);
