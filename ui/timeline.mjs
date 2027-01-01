@@ -44,7 +44,9 @@ export function displayTimeline(target,row,trace,status,duration) {
   const prev=target.querySelector('.stepsLog');
   const follow=!prev||prev.scrollTop+prev.clientHeight>=prev.scrollHeight-4;
   const scroll=prev?.scrollTop??0;
-  const list=node('ol',null,'stepsLog');
+  // Keep the focusable scroller mounted while a live task advances.
+  const list=prev||node('ol',null,'stepsLog');
+  if(prev) list.replaceChildren();
   function add(at,name,elapsed,kind) {
     const item=node('li',null,kind);
     item.append(node('time',at==null?'—':clockTime(at)),node('span',name),elapsed);
@@ -71,8 +73,10 @@ export function displayTimeline(target,row,trace,status,duration) {
   }
   if(!running) add(row.end,replyStatus(row)||status,node('small',row.end?
     (row.replyAt==null?'共 ':'进程共 ')+duration(row.end-row.start):'结束时间未知'),row.status==='completed'?'done':'problem');
-  const summary=node('div',null,'between');
-  summary.append(node('h3','任务时间线'),node('small','按 CLI 事件计时，阶段可能重叠'));
-  target.replaceChildren(summary,list);
+  if(!prev) {
+    const summary=node('div',null,'between');
+    summary.append(node('h3','任务时间线'),node('small','按 CLI 事件计时，阶段可能重叠'));
+    target.replaceChildren(summary,list);
+  }
   list.scrollTop=running&&follow?list.scrollHeight:scroll;
 }

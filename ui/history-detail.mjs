@@ -1,12 +1,13 @@
 import {taskTabs,copyControl,progressStream} from './task-detail.mjs';
 import {routeLabel} from './outcome.mjs';
-import {replyStatus} from './timeline.mjs';
+import {clockTime,replyStatus} from './timeline.mjs';
 
 // One controller per call, independent of the order of rows or sessions.
 // Only a click on a text tab can request its payload. Neither restoring an
 // open row nor polling a live call is an instruction to fetch private text.
 export function historyDetail(detail,template,read,showTrace) {
   const id=detail.dataset.call;
+  const inTask=!!detail.closest('.task');
   const body=template.content.firstElementChild.cloneNode(true);
   const get=selector=>body.querySelector(selector);
   const panels=Object.fromEntries([...body.querySelectorAll('[data-pane]')].map(el=>[el.dataset.pane,el]));
@@ -17,10 +18,11 @@ export function historyDetail(detail,template,read,showTrace) {
   const feed=get('.detailFeed');
   const stream=progressStream(feed,get('.toLatest'));
   const resetCopy=copyControl(copy,copy.querySelector('span'),()=>panels[detail.dataset.pane]);
-  let row,revision=0,expiry,mounted=false;
+  let row,revision=0,expiry,mounted=false,waitingForReply=false;
   const visible=()=>mounted&&!document.hidden&&detail.open&&detail.isConnected&&!detail.closest('.session:not([open])')&&!detail.closest('[hidden]');
   function clearText() {
     revision++;
+    waitingForReply=false;
     clearTimeout(expiry);
     resetCopy();
     copy.hidden=true;
@@ -31,7 +33,8 @@ export function historyDetail(detail,template,read,showTrace) {
     const hint={completed:'任务已完成。',failed:'执行失败。',cancelled:'任务已取消。',blocked:'任务受阻。',timeout:'任务已超时。',interrupted:'任务中断。'}[state]||state;
     stream({...row,feed:data?.feed},hint);
     const tokens=row.tokens?row.tokens.input+row.tokens.output:row.total;
-    get('.detailSummary').textContent=[row.model,row.effort?.toUpperCase(),routeLabel(row),
+    const meta=inTask?[row.lastEventAt?'最近活动 '+clockTime(row.lastEventAt):clockTime(row.start)+' 开始']:[row.model,row.effort?.toUpperCase()];
+    get('.detailSummary').textContent=[...meta,routeLabel(row),
       tokens!=null?tokens.toLocaleString('en-US')+' Token':''].filter(Boolean).join(' · ');
   }
   async function render(name,clicked) {
@@ -61,6 +64,7 @@ export function historyDetail(detail,template,read,showTrace) {
       return;
     }
     if(name==='answer'&&row.status==='running'&&row.replyAt==null) {
+      waitingForReply=true;
       target.textContent='任务仍在执行，回传后可点击「结果」查看。';
       return;
     }
@@ -88,7 +92,8 @@ export function historyDetail(detail,template,read,showTrace) {
       if(current()) target.textContent='暂时无法读取，请重新点击页签。';
     }
   }
-  const select=taskTabs(get('.switch'),panels,render,{prefix:'call-'+id+'-'});
+  // The active task and its session history can be expanded simultaneously.
+  const select=taskTabs(get('.switch'),panels,render,{prefix:detail.dataset.key+'-'});
   return {
     open(value) {
       row=value;
@@ -97,8 +102,14 @@ export function historyDetail(detail,template,read,showTrace) {
       select(detail.dataset.pane||'progress');
     },
     update(value) {
+      if(row===value) return;
       row=value;
-      if(visible()&&['progress','steps'].includes(detail.dataset.pane)) select(detail.dataset.pane);
+      if(!visible()) return;
+      if(waitingForReply&&(row.replyAt!=null||row.status!=='running')) {
+        waitingForReply=false;
+        panels.answer.textContent=(row.replyAt!=null?'回复已回传':'任务已结束')+'，点击「结果」查看。';
+      }
+      if(['progress','steps'].includes(detail.dataset.pane)) select(detail.dataset.pane);
     },
     close() {
       mounted=false;

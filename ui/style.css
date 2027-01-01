@@ -106,7 +106,12 @@ progress::-webkit-progress-value{background:var(--accent);border-radius:inherit}
 .task.queued summary>svg:first-child{stroke:var(--soft);width:18px;height:18px}
 .task summary>svg:nth-of-type(2),.callRow .fold svg{color:var(--soft);width:14px;height:14px;transform:rotate(-90deg)}
 .task details[open] summary>svg:nth-of-type(2),details[open]>.callRow .fold svg{transform:none}
-.task summary>b,.task .taskName{display:block;overflow:hidden;text-overflow:ellipsis;min-width:0;white-space:nowrap;color:var(--ink);font-weight:600;text-align:left;font-size:16px;padding:2px 0}
+.task summary>b{display:block;overflow:hidden;text-overflow:ellipsis;min-width:0;white-space:nowrap;color:var(--ink);font-weight:600;text-align:left;font-size:16px;padding:2px 0}
+.task details[open] summary>b{white-space:normal;overflow-wrap:anywhere}
+.task [data-call][open]{background:transparent}
+.task .callBody{padding:14px 0 0 33px}
+.task[data-status=completed] .badge{color:var(--ok)}
+.task[data-status]:not([data-status=completed],[data-status=running]) .badge{color:var(--warn)}
 .badge{display:flex;align-items:center;gap:7px;color:var(--accent);font-size:12px;white-space:nowrap}
 .badge:before,.state.running:before{content:"";background:currentColor;width:7px;height:7px;border-radius:50%}
 .queued .badge,.task summary time,.taskMeta,.taskStats{color:var(--soft);font-size:12px}
@@ -116,6 +121,11 @@ progress::-webkit-progress-value{background:var(--accent);border-radius:inherit}
 .taskStats progress{margin-left:auto;width:clamp(48px,15%,120px);height:4px}
 .taskStats progress:first-child{margin-left:0}
 .taskStats>span:last-child{white-space:nowrap}
+/* The open progress feed already shows the current action and its duration. */
+.task details[open][data-pane=progress]:has(.current) .taskStats:not(:has(progress)),
+.task details[open][data-pane=progress]:has(.current) .taskStats>:is(svg,svg+span){display:none}
+.task details[open][data-pane=progress]:has(.current) .taskStats:has(progress)::before{content:"计划进度"}
+.task .current::before{content:"";width:6px;height:6px;border-radius:50%;background:var(--accent);margin:0 4px;flex:none}
 .taskInfo{padding:10px 0 0 33px;color:var(--soft);overflow-wrap:anywhere;font-size:12px}
 .task .reminder{margin:9px 0 0}
 
@@ -200,7 +210,6 @@ progress::-webkit-progress-value{background:var(--accent);border-radius:inherit}
 [data-call]+[data-call],.heading+[data-call]{border-top:1px solid var(--line)}
 [data-call][open]{background:var(--subtle);border-radius:6px}
 [data-call][open]>summary{color:var(--ink)}
-[data-call].target[open]>summary{background:var(--selection);box-shadow:inset 2px 0 var(--accent)}
 .callRow:is(:hover,:focus-visible) .fold svg{color:var(--ink)}
 .callRow:is(:hover,:focus-visible),[data-call][open]>.callRow{padding-inline:10px;margin-inline:-10px}
 [data-call][open]:has(>.callRow){background:transparent}
@@ -401,11 +410,11 @@ textarea{display:block;resize:vertical;font-size:13px;line-height:1.6}
   #quotaLabel{display:none}
   .callRow{grid-template-columns:minmax(0,1fr) 73px 53px 14px;gap:8px}
   .task summary{gap:4px 6px}
-  .task summary>b,.task .taskName{font-size:14px}
+  .task summary>b{font-size:14px}
   .taskStats{grid-column:1/-1}
   .metrics{grid-template-columns:minmax(0,1fr)}
   .numbers{grid-template-columns:repeat(4,minmax(0,1fr))}
-  .taskInfo{padding-left:0}
+  .taskInfo,.task .callBody{padding-left:0}
   #scope{gap:8px}
   #details>div:not(.editorFoot){flex-direction:column;align-items:stretch;gap:6px}
   #details select{max-width:100%;width:100%}

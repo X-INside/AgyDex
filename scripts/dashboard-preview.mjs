@@ -53,7 +53,16 @@ function host({html,initial,previous}) {
     palette:variables=>panel.contentWindow.postMessage({jsonrpc:'2.0',method:'ui/notifications/host-context-changed',params:{styles:{variables}}},'*'),
     load:value=>{rows=value;},
     active:()=>{rows[0].plan.done=4;changes=[rows[0]];},
-    queue:()=>{queue=[{id:'123456789',project:long,queuedAt:now,queueReason:'resource'}];},
+    returned:()=>{Object.assign(rows[0],{replyAt:now-1000,activity:'finishing'});changes=[rows[0]];},
+    finished:()=>{rows[0]=row(1,'AgyDex · Hot Update','AgyDex',0,1200,80);changes=[rows[0]];},
+    queue:()=>{queue=[{id:'12345678-1111-4111-8111-111111111111',project:long,queuedAt:now,queueReason:'resource'}];},
+    promote:()=>{
+      const next=row(0,'新加入的任务',long,0,null,null,'running',9);
+      next.id=queue[0].id;
+      queue=[];
+      rows.unshift(next);
+      changes=[next];
+    },
     quota:value=>{quota=value;},
     idle:()=>{rows=rows.slice(1);queue=[];},
     updates:value=>{updateResult=value;},updateCalls,projects,settings,
@@ -161,7 +170,7 @@ try {
       const errors=[];
       const width=document.documentElement.clientWidth;
       if(el.scrollWidth>width+1)errors.push('page='+el.scrollWidth);
-      for(const node of el.querySelectorAll('header,nav,.filters,.picker,.row,.sessionStats,.session>summary,.fold,.sessionCalls,#cliPath,#cliLocation summary,.task,.taskStats,.taskMeta,.callRow,.callBody,.detailBar,.switch,.grid,.numbers>div,.metrics,.projectRow,.editorFoot,.between,.tick,.state,.step,.bar span,#account,#secondary,button:not(.taskName)')){
+      for(const node of el.querySelectorAll('header,nav,.filters,.picker,.row,.sessionStats,.session>summary,.fold,.sessionCalls,#cliPath,#cliLocation summary,.task,.taskStats,.taskMeta,.callRow,.callBody,.detailBar,.switch,.grid,.numbers>div,.metrics,.projectRow,.editorFoot,.between,.tick,.state,.step,.bar span,#account,#secondary,button')){
         const b=node.getBoundingClientRect();
         if(!b.width)continue;
         if(b.left<-1||b.right>width+1||node.scrollWidth>node.clientWidth+2)errors.push(node.id||node.className||node.tagName);
@@ -179,7 +188,7 @@ try {
   assert.match(await loc('.taskMeta').innerText(),/AgyDex · gpt-6.3-astra · MAX/);
   await shot('first-load');
   await click('.callRow');
-  const call=loc('[data-call]').first();
+  const call=loc('#log [data-call]').first();
   const pane=name=>call.locator('[data-pane="'+name+'"]');
   const switchTab=name=>call.locator('button[aria-controls$="-'+name+'"]').click();
   const reads=()=>page.evaluate(()=>window.fixture.textReads.map(a=>a.view));
@@ -208,8 +217,8 @@ try {
   await pane('answer').filter({hasText:'回复内容 a0000002'}).waitFor();
   assert.equal(await pane('instruction').textContent(),'');
   await loc('.callRow').nth(1).click();
-  await loc('[data-call]').nth(1).locator('button[aria-controls$="-instruction"]').click();
-  await loc('[data-call]').nth(1).locator('pre').filter({hasText:'原始指令 a0000003'}).waitFor();
+  await loc('#log [data-call]').nth(1).locator('button[aria-controls$="-instruction"]').click();
+  await loc('#log [data-call]').nth(1).locator('pre').filter({hasText:'原始指令 a0000003'}).waitFor();
   assert.match(await pane('answer').innerText(),/回复内容 a0000002/);
   for(const width of [400,355,320]){await setWidth(width);await check('copy '+width);}
   await setWidth(1024);
@@ -251,18 +260,68 @@ try {
   await loc('html[data-theme=light]').waitFor();
   await go('tasks');
   assert.equal(await loc('body').evaluate(b=>getComputedStyle(b).backgroundColor),'rgb(249, 246, 241)');
-  await click('#tasks summary');
+  const live=loc('#tasks [data-call]').first();
+  const livePane=name=>live.locator('[data-pane="'+name+'"]');
+  const liveTab=name=>live.locator('button[aria-controls$="-'+name+'"]');
+  const baseline=await reads();
+  await click('#tasks summary b');
+  await livePane('progress').locator('.commentary').waitFor();
+  assert.equal(await loc('[data-tab=tasks]').getAttribute('aria-pressed'),'true');
+  assert.equal(await loc('#back').isVisible(),false);
+  assert.equal(await loc('#tasks summary button').count(),0);
+  assert.deepEqual(await live.locator('.switch button').allTextContents(),['进展','时间线','结果','Prompt','明细']);
+  await shot('live-card');
+  await setWidth(400);
+  await shot('live-card-narrow');
+  await setWidth(320);
+  await check('live card 320');
+  await liveTab('steps').click();
+  await livePane('steps').locator('.stepsLog .live').waitFor();
+  await livePane('steps').locator('.stepsLog').focus();
   await page.evaluate(()=>window.fixture.active());
   await loc('.taskStats progress[value="4"]').waitFor();
-  assert(await loc('#tasks details').getAttribute('open')!==null);
-  await click('.taskName');
-  await loc('details.target .stepsLog').waitFor();
-  await click('#back');
-  assert.ok(await loc('#tasks details').isVisible());
+  assert.ok(await livePane('steps').locator('.stepsLog').evaluate(el=>el===document.activeElement));
+  assert.ok(await livePane('steps').isVisible());
+  await check('live timeline 320');
+  await liveTab('facts').click();
+  assert.match(await livePane('facts').innerText(),/命令 3 条/);
+  await liveTab('answer').click();
+  assert.match(await livePane('answer').innerText(),/仍在执行/);
+  assert.deepEqual(await reads(),baseline);
+  await liveTab('instruction').click();
+  await livePane('instruction').filter({hasText:'原始指令 a0000001'}).waitFor();
+  await live.locator('.detailCopy').click();
+  assert.equal(await live.evaluate(()=>window.clip),await livePane('instruction').textContent());
+  await check('live prompt 320');
+  await setWidth(1024);
+  await click('#refresh');
+  await loc('#refresh:enabled').waitFor();
+  await click('#grouped');
+  const sameSession=loc('#log .session').filter({hasText:'AgyDex · Hot Update'});
+  await sameSession.locator(':scope>summary').click();
+  await sameSession.locator('[data-call]>summary').click();
+  await sameSession.locator('button[aria-controls$="-steps"]').click();
+  await sameSession.locator('.stepsLog').waitFor();
+  const ids=await loc('.callBody [id]').evaluateAll(nodes=>nodes.map(n=>n.id));
+  assert.equal(ids.length,new Set(ids).size);
+  assert.match(await livePane('instruction').innerText(),/原始指令 a0000001/);
+  assert.deepEqual(await reads(),[...baseline,'instruction']);
+  await click('#recent');
+  await live.locator('summary').press('Space');
+  await live.locator('.callBody').waitFor({state:'hidden'});
+  await live.locator('summary').press('Enter');
+  await livePane('progress').waitFor();
+  assert.equal(await livePane('instruction').textContent(),'');
   await choose('#project','Checkout');
   await choose('#period','30');
   assert.equal(await loc('.callRow').count(),2);
-  assert.equal(await loc('.taskName').innerText(),'AgyDex · Hot Update');
+  assert.equal(await live.locator('summary b').innerText(),'AgyDex · Hot Update');
+  await live.locator('summary>svg:last-of-type').click();
+  await live.locator('.callBody').waitFor({state:'hidden'});
+  await live.locator('summary b').click();
+  await livePane('progress').waitFor();
+  assert.equal(await loc('#project').inputValue(),'Checkout');
+  assert.equal(await loc('#period').inputValue(),'30');
   await click('#more');
   assert.equal(await loc('#project').inputValue(),'Checkout');
   await click('#back');
@@ -307,7 +366,6 @@ try {
   assert.equal(await loc('[data-call][open]').count(),0);
   assert.equal(await loc('[data-tab=tasks]').getAttribute('aria-pressed'),'true');
   assert.equal(await loc('#period').inputValue(),'30');
-  await click('#tasks summary');
   await choose('#project','');
   await choose('#period','7');
   await click('#grouped');
@@ -508,6 +566,24 @@ try {
   await click('.queued summary');
   assert.match(await loc('.queued .taskInfo').innerText(),/ExampleProject.*#12345678/);
   await check('queue expanded');
+  const prior=await reads();
+  await live.locator('summary b').click();
+  await liveTab('answer').click();
+  await page.evaluate(()=>window.fixture.returned());
+  await livePane('answer').filter({hasText:'回复已回传'}).waitFor();
+  assert.deepEqual(await reads(),prior);
+  await liveTab('answer').click();
+  await livePane('answer').filter({hasText:'回复内容 a0000001'}).waitFor();
+  await page.evaluate(()=>window.fixture.finished());
+  await live.locator('.badge').filter({hasText:'已完成'}).waitFor();
+  assert.match(await livePane('answer').innerText(),/回复内容 a0000001/);
+  assert.deepEqual(await reads(),[...prior,'answer']);
+  assert.equal(await live.locator('summary time').innerText(),'00:41');
+  assert.equal(await loc('#log .callRow').filter({hasText:'AgyDex · Hot Update'}).count(),0);
+  await live.locator('summary').click();
+  await loc('#log .callRow').filter({hasText:'AgyDex · Hot Update'}).waitFor();
+  assert.equal(await loc('#tasks [data-call]').count(),0);
+  assert.ok(await loc('.queued .taskInfo').isVisible());
   await page.evaluate(()=>window.fixture.idle());
   await click('#refresh');
   await loc('#active').waitFor({state:'hidden'});
@@ -553,6 +629,8 @@ try {
     assert.equal(await loc('#maxConcurrent').inputValue(),'4');
     await go('tasks');
     await loc('#tasks summary').waitFor();
+    await live.locator('summary b').click();
+    await livePane('progress').locator('.commentary').waitFor();
     await click('.callRow');
     await pane('progress').locator('.commentary').waitFor();
     assert.deepEqual(await reads(),[]);
@@ -563,6 +641,16 @@ try {
     await checkUsageView();
     await go('tasks');
     assert.equal(await loc('#log .callRow').count(),5);
+    await live.locator('summary').click();
+    await liveTab('steps').click();
+    await page.evaluate(()=>window.fixture.queue());
+    await click('.queued summary');
+    await page.evaluate(()=>window.fixture.promote());
+    await loc('#tasks [data-call^="12345678"] .commentary').waitFor();
+    assert.equal(await loc('#tasks [data-call][open]').count(),2);
+    assert.ok(await loc('#tasks [data-call^="a0000001"] .stepsLog').isVisible());
+    assert.deepEqual(await reads(),['answer']);
+    await check('concurrent live cards');
     assert.equal(await page.evaluate(()=>window.fixture.connections),1);
     console.log('Panel and both drafts migrated from '+oldVersion+' to '+current);
   }
