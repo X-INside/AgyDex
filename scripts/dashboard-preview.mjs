@@ -171,6 +171,19 @@ try {
     await click('[data-tab='+tab+']');
   };
   const setWidth=width=>page.setViewportSize({width,height:2000});
+  async function checkSegments(active) {
+    const button=loc(active);
+    assert.equal(await button.getAttribute('aria-pressed'),'true');
+    assert.ok(await loc('#'+await button.getAttribute('aria-controls')).isVisible());
+    assert.ok(await button.evaluate(el=>{
+      const track=el.parentElement;
+      return track.matches('.segmented')&&track.querySelectorAll('[aria-pressed=true]').length===1&&
+        getComputedStyle(el,'::after').content==='none'&&
+        getComputedStyle(el).backgroundColor!==getComputedStyle(track).backgroundColor&&
+        parseFloat(getComputedStyle(track).borderRadius)>0&&track.offsetHeight<40;
+    }),active);
+    assert.ok(await loc('header nav [aria-pressed=true]').evaluate(el=>getComputedStyle(el,'::after').content!=='none'));
+  }
   async function checkUsageView(){
     assert.ok(await loc('#usage').isVisible());
     assert.ok(await loc('#scope .filters').isVisible());
@@ -193,7 +206,7 @@ try {
       const errors=[];
       const width=document.documentElement.clientWidth;
       if(el.scrollWidth>width+1)errors.push('page='+el.scrollWidth);
-      for(const node of el.querySelectorAll('header,nav,.filters,.picker,.row,.sessionStats,.session>summary,.fold,.sessionCalls,#cliPath,#cliLocation summary,.task,.taskStats,.taskMeta,.callRow,.callBody,.detailBar,.switch,.grid,.numbers>div,.metrics,.projectRow,.editorFoot,.between,.tick,.state,.step,.bar span,#account,#secondary,button')){
+      for(const node of el.querySelectorAll('header,nav,.filters,.picker,.row,.sessionStats,.session>summary,.fold,.sessionCalls,#cliPath,#cliLocation summary,.task,.taskStats,.taskMeta,.callRow,.callBody,.detailBar,.switch,.grid,.numbers>div,.metrics,.projectRow,.editorFoot,.between,.tick,.state,.step,.bar span,#account,.segmented,button')){
         const b=node.getBoundingClientRect();
         if(!b.width)continue;
         if(b.left<-1||b.right>width+1||node.scrollWidth>node.clientWidth+2)errors.push(node.id||node.className||node.tagName);
@@ -209,6 +222,7 @@ try {
   assert.equal(await loc('#log .callRow').count(),7);
   assert.equal(await loc('#more,#back,#recordTitle').count(),0);
   assert.equal(await loc('#historyCount').innerText(),'8 次调用');
+  assert.equal(await loc('#historyTabs .segmented #historyCount').count(),0);
   assert.ok(await loc('#session').isVisible()&&await loc('#status').isVisible());
   assert.equal(await loc('#log .state.running').count(),0);
   assert.match(await loc('.taskMeta').innerText(),/AgyDex · gpt-6.3-astra · MAX/);
@@ -433,6 +447,7 @@ try {
   assert.equal(await loc('#promptLength').innerText(),'710');
   await click('#promptReset');
   await click('#byModel');
+  await checkSegments('#byModel');
   assert.equal(await loc('#usageRows tr').count(),2);
   await click('#byProject');
   await loc('#usageRows button').filter({hasText:'Checkout'}).click();
@@ -458,18 +473,7 @@ try {
     for(const tab of ['tasks','usage','by-session','access','settings','policy']){
       await setWidth(1024);
       await go(tab==='by-session'?'tasks':tab);
-      if(['access','policy','settings'].includes(tab)){
-        const selected=loc('#secondary [aria-pressed=true]');
-        assert.equal(await selected.getAttribute('aria-controls'),tab);
-        assert.ok(await loc('#'+tab).isVisible());
-        assert.ok(await selected.evaluate(button=>{
-          const track=button.parentElement;
-          return getComputedStyle(button,'::after').content==='none'&&
-            getComputedStyle(button).backgroundColor!==getComputedStyle(track).backgroundColor&&
-            parseFloat(getComputedStyle(track).borderRadius)>0&&track.offsetHeight<40;
-        }));
-        assert.ok(await loc('#preferences').evaluate(button=>getComputedStyle(button,'::after').content!=='none'));
-      }
+      if(['access','policy','settings'].includes(tab))await checkSegments('#secondary [data-tab='+tab+']');
       if(tab==='tasks')await click('#chronological');
       if(tab==='usage')await checkUsageView();
       if(tab==='access')await loc('.projectRow').first().waitFor();
@@ -520,6 +524,8 @@ try {
         await session.locator('.stepsLog').first().waitFor();
         assert.equal(await loc('.session[open]').count(),1);
       }
+      const segment={tasks:'#chronological','by-session':'#grouped',usage:'#byProject'}[tab];
+      if(segment)await checkSegments(segment);
       await shot(tab+'-'+theme);
       if(tab==='settings')await settingsPreview('preferences-'+theme);
       for(const width of [1024,901,851,801,800,746,740,681,661,660,640,601,600,550,511,480,441,411,400,356,320]){
@@ -763,7 +769,14 @@ try {
   for(const width of [800,641,640,480,400,355,320]){
     await setWidth(width);
     await check('prompt bars '+width);
-    if(width===400)await shot('usage-analysis-narrow');
+    if(width===400){
+      await shot('usage-analysis-narrow');
+      await click('#byModel');
+      await page.mouse.move(0,0);
+      await checkSegments('#byModel');
+      await loc('#distribution').screenshot({path:output+'/usage-segments.png'});
+      await click('#byProject');
+    }
   }
   await go('tasks');
   assert.equal(await loc('#log .callRow').count(),15);
@@ -791,6 +804,8 @@ try {
   await click('#chronological');
   await setWidth(400);
   await shot('tasks-history-narrow');
+  const filters=await loc('#scope').boundingBox();
+  await page.screenshot({path:output+'/tasks-segments.png',clip:{x:0,y:0,width:400,height:Math.ceil(filters.y+filters.height+10)}});
   await go('policy');
   await page.mouse.move(0,0);
   const heading=await loc('#policy h2').first().boundingBox();

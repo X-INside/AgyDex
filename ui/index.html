@@ -39,7 +39,7 @@
     <button id="refresh" class="icon" aria-label="刷新当前页面" title="刷新当前页面"><svg><use href="#reload"/></svg></button>
   </div>
 </header>
-<nav id="secondary" aria-label="设置分类" hidden>
+<nav id="secondary" class="segmented" aria-label="设置分类" hidden>
   <button data-tab="access" aria-controls="access" aria-pressed="false">项目权限</button>
   <button data-tab="policy" aria-controls="policy" aria-pressed="false">运行策略</button>
   <button data-tab="settings" aria-controls="settings" aria-pressed="false">插件设置</button>
@@ -47,9 +47,11 @@
 <p id="warning" role="alert" hidden></p>
 <section id="active" aria-label="所有项目的进行中任务" hidden><div id="tasks"></div></section>
 <section id="scope" class="between">
-  <div id="historyTabs" class="row tabStrip" role="group" aria-label="调用记录显示方式">
-    <button id="chronological" aria-pressed="true">按时间</button>
-    <button id="grouped" aria-pressed="false">按会话</button>
+  <div id="historyTabs" class="row">
+    <div class="segmented" role="group" aria-label="调用记录显示方式">
+      <button id="chronological" aria-controls="records" aria-pressed="true">按时间</button>
+      <button id="grouped" aria-controls="records" aria-pressed="false">按会话</button>
+    </div>
     <small id="historyCount"></small>
   </div>
   <div class="filters">
@@ -114,9 +116,9 @@
     </div>
   </article>
   <article id="distribution" class="analysis" aria-label="用量分布">
-    <nav id="usageGroups" class="tabStrip" aria-label="用量分组">
-      <button id="byProject" aria-pressed="true">按项目</button>
-      <button id="byModel" aria-pressed="false">按模型与档位</button>
+    <nav id="usageGroups" class="segmented" aria-label="用量分组">
+      <button id="byProject" aria-controls="usageTable" aria-pressed="true">按项目</button>
+      <button id="byModel" aria-controls="usageTable" aria-pressed="false">按模型与档位</button>
     </nav>
     <p id="distributionEmpty" class="soft">所选范围内暂无调用。</p>
     <table id="usageTable" hidden>
