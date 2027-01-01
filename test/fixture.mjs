@@ -25,7 +25,8 @@ if(prompt==='wait') {
     const event={type:'item.updated',item:{type:'todo_list',items:[
       {text:'private plan',completed:true},{text:'private step',completed:false}]}};
     process.stdout.write(JSON.stringify(event)+'\n');
-    process.stdout.write(JSON.stringify({type:'item.started',item:{id:'cmd1',type:'command_execution',command:'private command'}})+'\n');
+    process.stdout.write(JSON.stringify({type:'item.started',item:{id:'cmd1',type:'command_execution',
+      command:'python private/unique_script.py --token private',aggregated_output:'private output'}})+'\n');
   }
   await new Promise(r=>setTimeout(r,20000));
 }

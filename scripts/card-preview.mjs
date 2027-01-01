@@ -120,6 +120,14 @@ try {
             if(window.hold){window.release=deliver;return;}
             return deliver();
           }
+          if(d.params.name==='codex_card_progress'&&d.params.arguments.timeline) {
+            const timeline=structuredClone(rows[i].timeline);
+            for(const s of timeline.stages) {
+              if(s.kind==='file_change') s.target='executor.mjs';
+              if(s.kind==='command_execution') Object.assign(s,{label:'运行测试',tool:'npm test'});
+            }
+            return reply({content:[],_meta:{callDetail:{timeline}}});
+          }
           if(d.params.name!=='codex_card_progress'||!d.params.arguments.details) throw Error('Unexpected tool');
           const update=()=>reply({content:[],structuredContent:{...rows[i],revision,health:{state:'alive',checkedAt:Date.now()},
             effort:i?'xhigh':'max',model:'gpt-6.3-astra'}});
@@ -324,7 +332,8 @@ try {
     await resize(744);
     await el(1,'#showPrompt').click();
     await el(1,'#instruction').filter({hasText:'一次性凭据'}).waitFor();
-    assert.match(await el(0,'.stepsLog').innerText(),/运行命令/);
+    assert.match(await el(0,'.stepsLog').innerText(),/运行测试/);
+    assert.match(await el(0,'.stepsLog').innerText(),/executor\.mjs/);
     await save('expanded');
     await verifyHost();
     for(const width of widths){

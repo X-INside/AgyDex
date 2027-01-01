@@ -173,9 +173,17 @@ test('built desktop MCP creates two distinct views, streams progress and returns
       const detail=async(view,callId=b.callId,connection=reopened)=>{
         const response=await connection.callTool({name:'agydex_stats',arguments:{view,callId}});
         assert.ok(!response.isError,JSON.stringify(response.content));
-        assert.doesNotMatch(JSON.stringify([response.content,response.structuredContent]),/unsafe|private prompt|resultKey/);
+        assert.doesNotMatch(JSON.stringify([response.content,response.structuredContent]),/unsafe|private prompt|resultKey|unique_script/);
         return response._meta?.callDetail;
       };
+      const trace=await detail('timeline',a.callId);
+      assert.equal(trace.timeline.stages.at(-1).target,'unique_script.py');
+      assert.doesNotMatch(JSON.stringify(trace),/private|token/);
+      const cardTrace=async()=>reopened.callTool({name:'codex_card_progress',arguments:{view:a.view,timeline:true}});
+      assert.deepEqual((await cardTrace())._meta.callDetail,trace);
+      assert.doesNotMatch(fs.readFileSync(path.join(policy,'usage',a.callId+'.json'),'utf8'),/unique_script/);
+      assert.ok(!fs.readFileSync(database(policy)).includes('unique_script'));
+      assert.equal((await detail('timeline')).timeline.stages.at(-1).kind,'finishing');
       const instruction=await detail('instruction');
       assert.equal(instruction?.text,prompt);
       assert.ok(instruction.expires>Date.now());
@@ -191,6 +199,8 @@ test('built desktop MCP creates two distinct views, streams progress and returns
       assert.doesNotMatch(JSON.stringify(await call('agydex_stats',{view:'history'})),/unsafe|resultKey|private prompt/);
       const toggle=enabled=>call('agydex_switch',{id,revision:p.revision,enabled});
       await toggle(false);
+      assert.equal(await detail('timeline',a.callId),undefined);
+      assert.equal((await cardTrace())._meta?.callDetail,undefined);
       assert.equal(await detail('instruction'),undefined);
       assert.equal(await detail('answer'),undefined);
       assert.equal(await detail('progress',b.callId,client),undefined);
@@ -200,6 +210,7 @@ test('built desktop MCP creates two distinct views, streams progress and returns
       try {
         db.exec('PRAGMA busy_timeout=2500');
         db.prepare('UPDATE mail SET expires=? WHERE id=?').run(Date.now()-1000,b.callId);
+        assert.equal(await detail('timeline'),undefined);
         assert.equal(await detail('answer'),undefined);
         assert.equal(await detail('instruction'),undefined);
       } finally {db.close();}

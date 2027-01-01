@@ -86,9 +86,13 @@ export function meter(dir,root,mode,selection,start,session,json=true,caller,hoo
     model:selection.model,session,caller,hookAt,queuedAt:live?.queuedAt,activity:json?'starting':'working',
     requested:selection.requested_effort,reason:selection.effort_reason,status:'running',
     pool:routing?.pool,lane:routing?.lane,origin:routing?.origin,route:routing?.route,thread:null,tokens:null};
-  const tracker=json?track(data):null;
+  const tracker=json?track(data,!!live?.timeline):null;
   let lastWrite=start,totals=null;
-  function publish(row) {
+  function publish(row,stagesChanged=false) {
+    // A busy ledger or a missing key must not interfere with the reply.
+    if(stagesChanged&&tracker&&live?.timeline) {
+      try {live.timeline(tracker.detail());} catch {}
+    }
     const saved=write(file,row);
     // A disconnected view must never affect the CLI or its final reply.
     try { live?.publish?.(row); } catch {}
@@ -106,7 +110,8 @@ export function meter(dir,root,mode,selection,start,session,json=true,caller,hoo
     event(e,handoff=false) {
       if(typeof e?.type!=='string') return;
       const now=Math.max(Date.now(),data.lastEventAt??start);
-      let changed=tracker?.event(e,now);
+      const stagesChanged=tracker?.event(e,now);
+      let changed=stagesChanged;
       // The inline feed lives only in the originating card process. Never
       // add text or health probes to the persisted accounting snapshot.
       if(tracker&&live?.observe) {
@@ -146,7 +151,7 @@ export function meter(dir,root,mode,selection,start,session,json=true,caller,hoo
       // Heartbeats from streaming items should not rewrite the file for every chunk.
       if(!changed&&now-lastWrite<1000) return;
       lastWrite=now;
-      publish(data);
+      publish(data,stagesChanged);
     },
     finish(status,commands=data.commands) {
       const end=Math.max(Date.now(),data.lastEventAt??start);
@@ -154,7 +159,7 @@ export function meter(dir,root,mode,selection,start,session,json=true,caller,hoo
       if(commands!==data.commands) delete data.commandStats;
       delete data.activity;
       delete data.plan;
-      return publish({...data,status,commands,end});
+      return publish({...data,status,commands,end},true);
     },
   };
 }

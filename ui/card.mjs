@@ -1,7 +1,7 @@
 import {appearance} from './appearance.mjs';
 import {App} from '@modelcontextprotocol/ext-apps';
 import {version} from '../plugin.json';
-import {commandSummary,displayTimeline,replyStatus} from './timeline.mjs';
+import {clearTimeline,commandSummary,displayTimeline,replyStatus} from './timeline.mjs';
 import {taskStatus,queueHint,queueLabels,routeLabel} from './outcome.mjs';
 import {healthSummary} from './progress.mjs';
 import {taskTabs,copyControl,progressStream} from './task-detail.mjs';
@@ -111,6 +111,7 @@ const renderProgress=progressStream($('feed'),$('latest'));
 function detail(){
   fit();
   syncDelivery();
+  if(!expanded||tab!=='steps') clearTimeline($('trace'));
   if(!expanded) return;
   if(tab==='answer') return void loadAnswer();
   if(!logTab()) return;
@@ -127,10 +128,14 @@ function detail(){
     $('health').hidden=state.status!=='running';
     renderProgress(state,hint);
     tick();
-  } else if(state.timeline?.stages?.length) {
-    displayTimeline($('trace'),state,state.timeline,labels[state.status],duration);
-    $('trace').querySelector('.stepsLog').tabIndex=0;
-  } else set('trace',hint);
+  } else if(state.timeline?.stages?.length||state.status==='queued') {
+    void displayTimeline($('trace'),state,labels[state.status],duration,()=>app.callServerTool({
+      name:'codex_card_progress',arguments:{view,timeline:true}
+    }));
+  } else {
+    clearTimeline($('trace'));
+    set('trace',hint);
+  }
 }
 function render(input) {
   const row={...input,status:taskStatus(input.status)};
@@ -202,6 +207,8 @@ async function listen(turn) {
 }
 function resume(){
   clearTimeout(scheduled);clearInterval(clock);
+  if(document.hidden) clearTimeline($('trace'));
+  else if(expanded&&tab==='steps') detail();
   const turn=++generation;
   if(document.hidden||!view||state.status&&!active(state.status)) return;
   if(timed(state.status)) clock=setInterval(tick,1000);
@@ -227,7 +234,7 @@ app.ontoolresult=result=>{
   set('replyId','');
   set('task','');
   $('feed').replaceChildren();
-  $('trace').replaceChildren();
+  clearTimeline($('trace'));
   tabs('progress');
   if(result.isError||!result.structuredContent?.view) {
     render({status:'failed'});

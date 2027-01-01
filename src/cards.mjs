@@ -8,7 +8,7 @@ import {key} from './policy.mjs';
 import {offMessage} from './projects.mjs';
 import {cardHistory} from './usage.mjs';
 import {queuedTasks,previousStatus} from './scheduler.mjs';
-import {prepareCard,restoreCard,savedReply,inspectMail,checkProject} from './mail.mjs';
+import {prepareCard,restoreCard,savedReply,inspectMail,checkProject,dashboardText} from './mail.mjs';
 import {attachPending} from './delivery.mjs';
 import {progressLog} from './progress.mjs';
 import metadata from '../plugin.json' with {type:'json'};
@@ -202,9 +202,18 @@ export function registerCards(server,current,hostFields,connection) {
   });
   const reader=registerAppTool(server,'codex_card_progress',{
     title:'读取当前任务进度',description:'View-only task events.',annotations:{...annotations,idempotentHint:true},
-    inputSchema:{view:viewKey,since:z.number().int().nonnegative().optional(),details:z.boolean().optional()},
+    inputSchema:{view:viewKey,since:z.number().int().nonnegative().optional(),details:z.boolean().optional(),timeline:z.boolean().optional()},
     _meta:{ui:{visibility:['app']}},
-  },async(args,{signal})=>({content:[],structuredContent:await cards.read(args,AbortSignal.any([connection,signal]))}));
+  },async(args,{signal})=>{
+    if(args.timeline) {
+      try {
+        const data=dashboardText(callId(args.view),'timeline');
+        if(data) return {content:[],_meta:{callDetail:data}};
+      } catch { /* The card still has its public timing data. */ }
+      return {content:[]};
+    }
+    return {content:[],structuredContent:await cards.read(args,AbortSignal.any([connection,signal]))};
+  });
   const answerTool=registerAppTool(server,'codex_card_result',{
     title:'查看本项回复',description:'Read the reply for this mounted card only.',annotations:{...annotations,idempotentHint:true},
     inputSchema:{view:viewKey,key:viewKey},_meta:{ui:{visibility:['app']}},

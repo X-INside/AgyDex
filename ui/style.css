@@ -308,8 +308,8 @@ tr+tr .usageRatio .usageTrack>div{opacity:.65}
 .state{gap:5px;font-size:12px;color:var(--soft)}
 .state svg{height:15px;width:15px}
 .state.completed svg{color:var(--ok)}
-.state.running,.stepsLog .live,.stepsLog .done{color:var(--accent)}
-.state:not(.completed,.running),.stepsLog .problem{color:var(--warn);font-weight:550}
+.state.running{color:var(--accent)}
+.state:not(.completed,.running){color:var(--warn);font-weight:550}
 .session[open]{padding-bottom:8px}
 .session>summary{grid-template-columns:minmax(0,1fr) auto auto;gap:18px;padding-block:10px}
 .session>summary>.fold{justify-content:center;gap:5px;padding:4px 0}
@@ -324,9 +324,6 @@ tr+tr .usageRatio .usageTrack>div{opacity:.65}
 .detailCopy{margin-left:auto}
 .callBody .timeline,.callBody .breakdown,.callBody .diagnostics{padding:0}
 .callBody .diagnostics:not(:empty){margin-top:5px}
-.callBody .timeline .between{display:none}
-.callBody .stepsLog{margin:0;max-height:224px}
-.callBody .milestones{margin-bottom:8px}
 .detailSummary{display:block;margin-top:8px}
 .toLatest{position:absolute;bottom:4px;left:50%;transform:translateX(-50%);padding:3px 10px;border-radius:16px;background:var(--popup)}
 .callBody pre{white-space:pre-wrap;overflow-wrap:anywhere;font:13px/1.7 var(--mono);margin:0;max-height:300px;overflow:auto;user-select:text}
@@ -350,22 +347,6 @@ tr+tr .usageRatio .usageTrack>div{opacity:.65}
 .diagnostics:has(.callStats:empty):not(:has(.reminder:not([hidden]))){display:none}
 .callStats.nonzero>span:first-child{color:var(--warn)}
 .diagnostics .reminder{margin-top:7px}
-.timeline .between{border-top:1px solid var(--line);padding-top:12px}
-.timeline h3{color:var(--ink)}
-.milestones{display:flex;gap:10px;padding:0;margin:2px 0 15px;list-style:none;color:var(--ink)}
-.milestones li{display:grid;grid-template-columns:auto minmax(0,1fr);align-items:center;gap:1px 8px;flex:1}
-.milestones li:last-child{flex:0 0 auto}
-.milestones li:not(:last-child):after{content:"";grid-area:1/2;height:1px;background:var(--line)}
-.milestones span{display:flex;align-items:center;gap:6px;white-space:nowrap;font-weight:550}
-.milestones span:before{content:"";width:7px;height:7px;border-radius:50%;background:var(--accent)}
-.milestones .warn span:before{background:var(--warn)}
-.milestones time{color:var(--soft);padding-left:13px;grid-column:1/-1}
-.stepsLog{list-style:none;padding:0;margin:8px 0 0;max-height:310px;overflow:auto}
-.stepsLog li{display:grid;grid-template-columns:65px minmax(0,1fr) auto;align-items:baseline;gap:8px;position:relative;line-height:1.6;padding:4px 4px 4px 17px}
-.stepsLog li:before{content:"";width:6px;height:6px;position:absolute;top:11px;left:2px;border-radius:50%;background:currentColor}
-.stepsLog li:not(:last-child):after{content:"";position:absolute;left:4px;top:19px;bottom:-9px;width:1px;background:var(--line)}
-.stepsLog .live:before{box-shadow:0 0 0 3px var(--selection)}
-.stepsLog .problem small{color:inherit}
 #pagination{justify-content:center;margin-top:16px;flex-wrap:wrap}
 #aliasDialog{width:min(92vw,400px);padding:20px;border:1px solid var(--line);color:var(--ink);background:var(--paper);border-radius:13px;box-shadow:var(--shadow)}
 #aliasDialog::backdrop{background:#0006}
@@ -504,7 +485,6 @@ textarea{display:block;resize:vertical;font-size:13px;line-height:1.6}
   .grid:not(.heading)>span:nth-child(n+4){grid-row:1/3}
   .grid>span:nth-child(2){white-space:normal;overflow-wrap:anywhere}
   .breakdown,.diagnostics,.timeline{padding-inline:12px}
-  .stepsLog li{grid-template-columns:55px minmax(0,1fr) auto;gap:6px}
   [data-view=tasks] #historyTabs{width:100%}
   #historyCount{margin-left:auto}
   [data-view=tasks] #scope .filters{width:100%;gap:6px 14px}
@@ -540,8 +520,6 @@ textarea{display:block;resize:vertical;font-size:13px;line-height:1.6}
   .tools{gap:4px}
   #quota{gap:4px}
   [data-view=tasks] #scope .filters{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));row-gap:2px}
-  .milestones{display:grid;grid-template-columns:1fr 1fr;gap:6px}
-  .milestones li:not(:last-child):after{display:none}
   .grid{grid-template-columns:minmax(0,1fr) 72px var(--fold)}
   .grid>span:nth-child(5),.grid>span:nth-child(6){display:none}
   .projectRow>svg{display:none}
@@ -549,9 +527,6 @@ textarea{display:block;resize:vertical;font-size:13px;line-height:1.6}
   .projectRow,.projectRow button{gap:6px}
   .projectRow button{font-size:12px}
   .numbers,.metrics:has(#chart[hidden]) .numbers{grid-template-columns:repeat(2,minmax(0,1fr))}
-  .timeline .between{gap:3px}
-  .stepsLog li{grid-template-columns:55px minmax(0,1fr) minmax(0,75px)}
-  .stepsLog li small{text-align:right}
   .order{font-size:11px}
 }
 @media(max-width:440px){

@@ -87,7 +87,16 @@ export function dashboard(server,updateTool,cardClient) {
       } catch { /* Expired, damaged and unavailable records do not reveal content. */ }
       return result({available:false});
     }
-    if(view==='timeline') return result(callId?usage({callId}):{timeline:null});
+    if(view==='timeline') {
+      const summary=result(callId?usage({callId}):{timeline:null});
+      if(callId&&summary.structuredContent.timeline) {
+        try {
+          const data=dashboardText(callId,'timeline');
+          if(data) return {...summary,_meta:{callDetail:data}};
+        } catch { /* Legacy and unavailable details fall back to timing only. */ }
+      }
+      return summary;
+    }
     if(view==='history'||view==='activity') {
       // The worker publishes usage before leaving the queue. Read in the
       // opposite order so a task starting mid-poll can overlap, never vanish.

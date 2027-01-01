@@ -8,7 +8,7 @@ import {cliHealth,progressLog} from './progress.mjs';
 import {locate} from './cli.mjs';
 import {readConfig} from './policy.mjs';
 import {readSettings} from './settings.mjs';
-import {abandon,failStart,cancellations,checkProject,claim,complete,detach,inspectMail,pendingWork,requestCancel,submit} from './mail.mjs';
+import {abandon,failStart,cancellations,checkProject,claim,complete,detach,inspectMail,pendingWork,requestCancel,saveTimeline,submit} from './mail.mjs';
 import {pollOutbox} from './delivery.mjs';
 import {listenForWork,requestWorker} from './service-link.mjs';
 import {cardHistory} from './usage.mjs';
@@ -45,6 +45,7 @@ export function serveJobs() {
         const {project,context,prompt,effort,model,writes,continuation,settings}=task.input;
         const feed=progressLog();
         const live={callId:id,
+          timeline:trace=>saveTimeline(id,trace),
           publish:row=>emit({id,row}),
           observe:(event,now,accepted)=>{
             if(!feed.event(event,now,accepted))return false;

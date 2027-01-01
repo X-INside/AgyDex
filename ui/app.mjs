@@ -50,7 +50,7 @@ const projects={tasks:'',usage:''};
 let grouped=false;
 const icon=id=>'<svg aria-hidden="true"><use href="#'+id+'"/></svg>';
 let expandOnce='';
-const ordinals=new Map(),counts=new Map(),liveRows=new Map(),traces=new Map();
+const ordinals=new Map(),counts=new Map(),liveRows=new Map();
 function callLabel(r) {
   return r.session?'第 '+ordinals.get(r.id)+' 次调用':'调用 #'+r.id.slice(0,8);
 }
@@ -432,44 +432,11 @@ function diagnostics(r,inTask=false) {
     commandSummary(r),r.queuedAt!=null?'排队 '+duration(r.start-r.queuedAt):'',activityTime(r)].filter(Boolean))+'</div>'+
     (r.status==='running'&&!inTask?alertLine(r):'');
 }
-// Summarize only observed milestones. Older runs may have no reply timestamp
-// and truncated traces do not necessarily contain the first execution event.
-function milestones(row,trace) {
-  const first=!trace.omitted&&trace.stages.find(stage=>!stage.endOnly&&!['starting','finishing'].includes(stage.kind));
-  const items=[['任务启动',row.start,'']];
-  if(first) items.push(['Codex 执行',first.at,'']);
-  if(row.replyAt!=null) items.push(['回复已回传',row.replyAt,'']);
-  if(row.end!=null) items.push([replyStatus(row)||'进程结束',row.end,replyStatus(row)?'warn':'']);
-  if(items.length<2) return '';
-  return '<ol class="milestones">'+items.map(([label,at,cls])=>
-    '<li class="'+cls+'"><span>'+label+'</span><time>'+clockTime(at)+'</time></li>').join('')+'</ol>';
-}
-async function showTrace(detail,r) {
-  if(!detail.open) return;
+function showTrace(detail,row) {
   const target=detail.querySelector('.timeline');
-  if(!target) return;
-  const id=detail.dataset.call;
-  const queued=r.status==='queued';
-  try {
-    let trace=queued?{stages:[]}:r.timeline;
-    if(!trace) {
-      if(!traces.has(id)) {
-        if(traces.size>=60) traces.delete(traces.keys().next().value);
-        traces.set(id,read('timeline',{callId:id}).then(d=>d.timeline));
-      }
-      trace=await traces.get(id);
-    }
-    if(!trace) throw Error('missing');
-    if(!target.isConnected||!detail.open||target.hidden) return;
-    const steps=target.querySelector('.events');
-    if(!steps) target.innerHTML='<div class="path"></div><div class="events"></div>';
-    target.querySelector('.path').innerHTML=queued?'':milestones(r,trace);
-    displayTimeline(target.querySelector('.events'),r,trace,statuses[r.status],duration);
-    target.querySelector('.stepsLog').tabIndex=0;
-  } catch {
-    traces.delete(id);
-    target.textContent='未能加载时间线，重新展开可重试。';
-  }
+  return displayTimeline(target,row,statuses[row.status],duration,()=>app.callServerTool({
+    name:dashboardTools.stats,arguments:{view:'timeline',callId:detail.dataset.call}
+  }));
 }
 const controllers=new WeakMap();
 async function readDetail(view,callId) {
@@ -658,7 +625,6 @@ async function local(auto=false) {
       return;
     }
     loaded=true;
-    if(data.rows) traces.clear();
     firstStarts.clear();
     counts.clear();ordinals.clear();
     for(let i=rows.length-1;i>=0;i--) {

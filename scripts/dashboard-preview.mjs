@@ -40,6 +40,16 @@ function host({html,initial,previous}) {
     row(8,'旧记录','AgyDex',3,null,null)
   ];
   rows[7].total=90000;
+  rows[1].commandStats={succeeded:2,failed:1,unknown:0};
+  const demo=rows[1].start;
+  const demoSteps=[
+    ['starting',0,4],['command_execution',4,6,0,'对比代码差异','updates.mjs','git diff'],
+    ['command_execution',8,14,1,'运行测试','updates.test.mjs','node --test'],
+    ['file_change',17,18,null,'修改文件','updates.mjs'],
+    ['file_change',20,21,null,'新增文件','rollback.test.mjs'],
+    ['command_execution',22,37,0,'运行测试',null,'npm test'],['finishing',38,41]
+  ].map(([kind,at,end,code,label,target,tool])=>({kind,at:demo+at*1000,end:demo+end*1000,code,label,target,tool}));
+  delete rows[1].timeline;
   rows[6].replyAt=null;
   for(const [i,chars] of [840,1620,465,2380,1280,710].entries()) {
     rows[i].promptStats={chars,prefixChars:i%3?0:156,estimatedTokens:Math.ceil(chars*.62)};
@@ -113,6 +123,15 @@ function host({html,initial,previous}) {
           .replace('</style>','body{--loaded: "'+version+'"}</style>');
         const dashboardHtml=broken?next.replace(/<script>[\s\S]+<\/script>/,'<script>void 0<\/script>'):next;
         return reply({content:[],structuredContent:{...config,version},_meta:{dashboardHtml,agydexRuntime:{version}}});
+      }
+      if(a.view==='timeline'){
+        const row=rows.find(r=>r.id===a.callId);
+        if(row===rows[1]&&!row.timeline) {
+          const stages=demoSteps.map(({kind,at,end,code})=>({kind,at,end,code}));
+          const callDetail={timeline:{stages:demoSteps},expires:Date.now()+600000};
+          return reply({content:[],structuredContent:{timeline:{stages}},_meta:{callDetail}});
+        }
+        return reply({content:[],structuredContent:{timeline:row?.timeline}});
       }
       if(a.view==='progress'){
         if(window.fixture.noFeed)return reply({content:[],structuredContent:{available:false}});
@@ -260,7 +279,24 @@ try {
   await switchTab('steps');
   await pane('steps').locator('.stepsLog').waitFor();
   await shot('call-timeline');
+  const steps=pane('steps');
+  await setWidth(400);
+  await check('timeline 400');
+  await page.mouse.move(0,0);
+  await call.screenshot({path:output+'/timeline-400.png'});
+  await steps.locator('button[data-mode=files]').click();
+  assert.equal(await steps.locator('li').count(),2);
+  assert.match(await steps.innerText(),/rollback\.test\.mjs/);
+  await steps.locator('button[data-mode=nonzero]').click();
+  assert.equal(await steps.locator('li').count(),1);
+  assert.match(await steps.innerText(),/退出码 1/);
+  await steps.locator('button[data-mode=slow]').click();
+  assert.match(await steps.locator('li').first().innerText(),/npm test/);
+  await setWidth(320);
+  await check('timeline 320');
+  await setWidth(1024);
   await switchTab('facts');
+  assert.equal(await steps.textContent(),'');
   assert.match(await pane('facts').innerText(),/输入 24,050/);
   assert.deepEqual(await reads(),[]);
   await switchTab('instruction');
@@ -429,7 +465,7 @@ try {
   assert.match(await loc('#log [data-call][open] .breakdown').innerText(),/主线程 · 续接/);
   assert.match(await loc('#log [data-call][open] .callStats').innerText(),/非零退出 1/);
   await click('#log [data-call][open] button[aria-controls$="-steps"]');
-  await loc('.milestones').first().waitFor();
+  await loc('#log [data-call][open] .traceFilters').first().waitFor();
   assert.match(await loc('#log [data-call][open] .stepsLog .problem').innerText(),/退出码 1/);
   assert.match(await loc('#log [data-call][open] .stepsLog li:last-child').innerText(),/已完成/);
   await shot('command-details');

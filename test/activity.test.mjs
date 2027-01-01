@@ -5,7 +5,8 @@ import os from 'node:os';
 import path from 'node:path';
 import {meter,createHistoryReader,history,cardHistory} from '../src/usage.mjs';
 import {track} from '../src/activity.mjs';
-import {commandSummary,reminders,replyStatus} from '../ui/timeline.mjs';
+import {actionDetail} from '../src/action-detail.mjs';
+import {commandSummary,reminders,replyStatus,selectTrace} from '../ui/timeline.mjs';
 import {checkResponse} from '../scripts/check-response.mjs';
 
 const selection={effort:'max',requested_effort:'xhigh',effort_reason:'unverified_context'};
@@ -16,6 +17,49 @@ function scratch(t) {
 }
 const item=(verb,id,exit_code,type='command_execution')=>({type:'item.'+verb,item:{
   type,id,exit_code,command:'private command',aggregated_output:'private output',text:'private words'}});
+
+test('action labels expose only fixed operations and bounded file names',()=>{
+  const detail=command=>actionDetail({type:'command_execution',command});
+  assert.deepEqual(detail('"C:\\Program Files\\PowerShell\\7\\pwsh.exe" -Command "git -C E:\\private diff -- src/task.mjs"'),
+    {label:'对比代码差异',target:'task.mjs',tool:'git diff'});
+  assert.equal(detail('/bin/bash -lc \'python3 -m pytest ./tests/test_cli.py -q\'').target,'test_cli.py');
+  assert.equal(detail('Get-Content -LiteralPath "C:\\private\\中文 文件.txt" | Select-Object -First 10').target,'中文 文件.txt');
+  assert.equal(detail('npm.cmd run build -- --token secret').tool,'npm run build');
+  assert.equal(detail('private command'),undefined);
+  for(const command of ['python -c "print(private.txt)"','rg private.txt','git status; echo private',
+    'node --token private','node --token=/tmp/private.txt','curl https://example.org/private.txt']) {
+    assert.doesNotMatch(JSON.stringify(detail(command)),/private/);
+  }
+  assert.equal(actionDetail({type:'web_search',query:'private'}),undefined);
+  assert.deepEqual(actionDetail({type:'mcp_tool_call',tool:'lookup',arguments:{key:'private'},status:'failed'}),
+    {label:'调用工具',failed:true,target:'lookup'});
+  const changes=['C:\\private\\test.py','/private/方法.tex','/private/<script>','/private/secret.js'].map(path=>({kind:'add',path}));
+  assert.deepEqual(actionDetail({type:'file_change',changes}),{label:'新增文件',target:'test.py、方法.tex 等 4 个文件',failed:false});
+});
+
+test('detailed timelines survive short-log truncation without exposing text in usage or matching stale updates',()=>{
+  const data={start:100,commands:0},log=track(data,true);
+  const cmd={id:'x',type:'command_execution',command:'node --test tests/one.mjs --token sensitive'};
+  log.event({type:'item.started',item:cmd},105);
+  const active=log.detail();
+  log.event({type:'item.completed',item:{id:cmd.id,type:cmd.type,exit_code:2}},106);
+  assert.equal(selectTrace(data.timeline,active),data.timeline);
+  for(let i=0;i<75;i++) log.event(item('completed',i,0),110+i);
+  assert.ok(data.timeline.omitted>0);
+  const trace=log.detail();
+  assert.equal(selectTrace(data.timeline,trace),trace);
+  assert.equal(trace.omitted,0);
+  assert.equal(trace.stages[1].target,'one.mjs');
+  assert.equal(trace.stages[1].code,2);
+  assert.doesNotMatch(JSON.stringify(trace),/sensitive|tests\/|private/);
+  assert.doesNotMatch(JSON.stringify(data),/one\.mjs|运行测试/);
+  for(let i=75;i<650;i++) log.event(item('completed',i,0),110+i);
+  const latest=log.detail();
+  assert.equal(latest.stages.length,512);
+  assert.equal(latest.stages[0].kind,'starting');
+  assert.equal(latest.stages.length+latest.omitted,data.timeline.stages.length+data.timeline.omitted);
+  assert.equal(selectTrace(data.timeline,latest),latest);
+});
 
 test('timeline preserves overlapping commands and file edits without logging payloads',()=>{
   const data={start:100,commands:0};

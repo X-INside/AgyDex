@@ -1,9 +1,10 @@
 import {z} from 'zod';
+import {actionDetail} from './action-detail.mjs';
 
 const tools=['command_execution','file_change','mcp_tool_call','web_search'];
 export const activity=z.enum(['starting','working',...tools,'finishing']);
 const count=z.number().int().safe().nonnegative();
-const limit=48;
+const limit=48,detailLimit=512;
 export const commandCounts=z.object({succeeded:count,failed:count,unknown:count});
 export const timeline=z.object({
   omitted:count,
@@ -15,9 +16,13 @@ export const timeline=z.object({
 
 // Durations are measured from observed CLI events. Overlapping tool calls
 // keep separate intervals. Never copy item text, command arguments or output.
-export function track(data) {
+export function track(data,detailed=false) {
   const live=new Map(),completed=new Set();
   const log=data.timeline={stages:[],omitted:0};
+  // The usage record stays small and anonymous. Only the local encrypted
+  // timeline can carry operation names and a longer window of events.
+  const recent=[],details=new WeakMap();
+  let omitted=0;
   const stats=data.commandStats={succeeded:0,failed:0,unknown:0};
   function add(kind,at) {
     const stage={kind,at};
@@ -27,7 +32,23 @@ export function track(data) {
       log.omitted++;
     }
     log.stages.push(stage);
+    if(detailed) {
+      if(recent.length===detailLimit) {recent.splice(1,1);omitted++;}
+      recent.push(stage);
+    }
     return stage;
+  }
+  function describe(stage,item) {
+    if(!detailed) return;
+    const detail=actionDetail(item);
+    if(detail) {
+      const prior=details.get(stage);
+      if(prior?.target&&!detail.target) {
+        detail.target=prior.target;
+        detail.label=prior.label;
+      }
+      details.set(stage,detail);
+    }
   }
   let phase=add('starting',data.start);
   function stopPhase(now) {
@@ -69,13 +90,16 @@ export function track(data) {
     if(e.type!=='item.completed') {
       if(stage) return false;
       stopPhase(now);
-      live.set(key,add(item.type,now));
+      const opened=add(item.type,now);
+      describe(opened,item);
+      live.set(key,opened);
       data.activity=item.type;
       return true;
     }
     if(id!==null) completed.add(key);
     live.delete(key);
     const finished=stage??add(item.type,now);
+    describe(finished,item);
     if(!stage) finished.endOnly=true;
     finished.end=now;
     if(item.type==='command_execution') {
@@ -88,5 +112,5 @@ export function track(data) {
     else switchPhase('working',now);
     return true;
   }
-  return {event,close};
+  return {event,close,detail:()=>({omitted,stages:recent.map(s=>({...s,...details.get(s)}))})};
 }

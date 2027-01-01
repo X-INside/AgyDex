@@ -29,6 +29,9 @@ export function ready(create=false) {
     CREATE INDEX IF NOT EXISTS replay ON mail(domain,binding,request);
     CREATE INDEX IF NOT EXISTS expiry ON mail(expires);
     CREATE INDEX IF NOT EXISTS outgoing ON mail(domain,delivery);
+    CREATE TABLE IF NOT EXISTS timelines(
+      id TEXT PRIMARY KEY REFERENCES mail(id) ON DELETE CASCADE, body BLOB NOT NULL
+    );
   `));
   initialized=true;
   return true;
@@ -80,19 +83,32 @@ export function queueRecipients(queue) {
 // authenticated input is the authority for project identity, not the display
 // name in usage history. Only read the result blob for the Result tab.
 export function dashboardText(id,field) {
-  if(!['instruction','answer'].includes(field)||!ready()) return;
-  const row=store(db=>db.prepare(`SELECT input,expires,CASE WHEN ? THEN result END AS reply
+  if(!['instruction','answer','timeline'].includes(field)||!ready()) return;
+  const row=store(db=>db.prepare(`SELECT input,expires,CASE WHEN ? THEN result END AS reply,
+    CASE WHEN ? THEN (SELECT body FROM timelines WHERE id=mail.id) END AS trace
     FROM mail WHERE id=? AND domain=? AND phase!='prepared'
     AND (expires>? OR (phase IN ('active','waiting') AND expires IS NULL))`)
-    .get(Number(field==='answer'),id,domain,Date.now()),true);
-  if(!row?.input) return;
+    .get(Number(field==='answer'),Number(field==='timeline'),id,domain,Date.now()),true);
+  if(!row?.input||field==='timeline'&&!row.trace) return;
   const {project,prompt}=unseal(dir,id+':input',row.input);
   if(!project?.enabled) return;
   try {checkProject(project);} catch {return;}
+  if(field==='timeline') {
+    if(row.expires!=null&&row.expires<=Date.now()) return;
+    return {timeline:unseal(dir,id+':timeline',row.trace),expires:row.expires};
+  }
   if(field==='answer'&&!row.reply) return;
   const text=field==='instruction'?prompt:unseal(dir,id+':result',row.reply).answer;
   if(typeof text!=='string'||(row.expires!=null&&row.expires<=Date.now())) return;
   return {text,expires:row.expires};
+}
+
+export function saveTimeline(id,trace) {
+  const blob=seal(dir,id+':timeline',trace);
+  // Best effort only. Do not wait behind the scheduler for a UI snapshot.
+  transaction(dir,db=>db.prepare(`INSERT OR REPLACE INTO timelines(id,body)
+    SELECT id,? FROM mail WHERE id=? AND domain=? AND worker=?`)
+    .run(blob,id,domain,process.pid),false,25);
 }
 
 // Headless calls have no card ID. Only an unacknowledged, disconnected

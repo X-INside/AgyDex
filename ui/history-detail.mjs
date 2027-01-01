@@ -1,6 +1,6 @@
 import {taskTabs,copyControl,progressStream} from './task-detail.mjs';
 import {queueHint,routeLabel} from './outcome.mjs';
-import {clockTime,replyStatus} from './timeline.mjs';
+import {clearTimeline,clockTime,replyStatus} from './timeline.mjs';
 
 // One controller per call, independent of the order of rows or sessions.
 // Only a click on a text tab can request its payload. Neither restoring an
@@ -52,6 +52,7 @@ export function historyDetail(detail,template,read,showTrace) {
     const current=()=>turn===revision&&visible();
     const privateTab=name==='answer'||name==='instruction';
     key.hidden=privateTab;
+    if(name!=='steps') clearTimeline(panels.steps);
     if(name==='steps') {
       if(row.status==='queued'||row.hasTimeline) await showTrace(detail,row);
       else panels.steps.textContent='此调用没有记录时间线。';
@@ -120,6 +121,7 @@ export function historyDetail(detail,template,read,showTrace) {
     close() {
       mounted=false;
       clearText();
+      clearTimeline(panels.steps);
       feed.replaceChildren();
       if(['answer','instruction'].includes(detail.dataset.pane)) detail.dataset.pane='progress';
     }
