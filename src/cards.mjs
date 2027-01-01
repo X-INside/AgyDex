@@ -8,7 +8,7 @@ import {key} from './policy.mjs';
 import {offMessage} from './projects.mjs';
 import {cardHistory} from './usage.mjs';
 import {queuedTasks,previousStatus} from './scheduler.mjs';
-import {prepareCard,restoreCard,savedReply,inspectMail} from './mail.mjs';
+import {prepareCard,restoreCard,savedReply,inspectMail,checkProject} from './mail.mjs';
 import {attachPending} from './delivery.mjs';
 import {progressLog} from './progress.mjs';
 import metadata from '../plugin.json' with {type:'json'};
@@ -109,6 +109,7 @@ export function createCards(dir,durable=false) {
     pending.delete(card);
     clearTimeout(entry.timer);
     update(entry,{status:'starting'});
+    entry.project=scope.selected;
     const feed=entry.feed=progressLog();
     const live={callId:entry.id,publish:row=>update(entry,snapshot(row)),observe:feed.event,
       feed:info=>{entry.feed={read:()=>info};},
@@ -167,7 +168,15 @@ export function createCards(dir,durable=false) {
     if(since===revision&&!terminal.has(entry.data.status)) return {revision,status:entry.data.status,health};
     return {...entry.data,revision,health,idleMinutes:entry.idleMinutes,feed:entry.feed?.read()};
   }
-  return {prepare,execute,read,result};
+  // Only the original process can supply the short-lived public feed.
+  // Never look up prompts, replies or card capabilities for progress.
+  function dashboardProgress(id) {
+    const entry=entries.get(id);
+    if(!entry?.project||!entry.feed) return;
+    try {checkProject(entry.project);} catch {return;}
+    return {feed:entry.feed.read()};
+  }
+  return {prepare,execute,read,result,dashboardProgress};
 }
 
 export function registerCards(server,current,hostFields,connection) {

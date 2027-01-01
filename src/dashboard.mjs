@@ -3,6 +3,7 @@ import path from 'node:path';
 import {registerAppResource,registerAppTool,RESOURCE_MIME_TYPE} from '@modelcontextprotocol/ext-apps/server';
 import {z} from 'zod';
 import {createHistoryReader} from './usage.mjs';
+import {dashboardText} from './mail.mjs';
 import {queuedTasks} from './scheduler.mjs';
 import {aliasInput,saveAlias} from './sessions.mjs';
 import {queryQuota} from './quota.mjs';
@@ -21,7 +22,7 @@ const annotations={readOnlyHint:true,destructiveHint:false,idempotentHint:true,o
 function editor(settings) {
   return {settings,defaults:{...defaults,description:defaultDescription(settings)},models:modelOptions(settings)};
 }
-export function dashboard(server,updateTool) {
+export function dashboard(server,updateTool,cardClient) {
   const usage=createHistoryReader();
   const resource={mimeType:RESOURCE_MIME_TYPE,_meta:{ui:{prefersBorder:false}}};
   // Capture the verified runtime's own UI. Some embedded hosts only expose
@@ -71,10 +72,21 @@ export function dashboard(server,updateTool) {
   });
   registerAppTool(server,dashboardTools.stats,{
     title:'AgyDex usage',description:'Read-only data for the AgyDex dashboard.',
-    inputSchema:z.object({view:z.enum(['history','activity','timeline','account','policy','projects','settings','dashboard']),since:z.string().optional(),callId:z.string().uuid().optional()}).strict(),
+    inputSchema:z.object({view:z.enum(['history','activity','timeline','progress','answer','instruction','account','policy','projects','settings','dashboard']),since:z.string().optional(),callId:z.string().uuid().optional()}).strict(),
     _meta:{ui:{visibility:['app']}},annotations:{...annotations,openWorldHint:true},
   },async({view,since,callId})=>{
     if(view==='dashboard') return {...result({version:metadata.version,...editor(readSettings())}),_meta:{dashboardHtml:html}};
+    if(['progress','answer','instruction'].includes(view)) {
+      // Private payloads are app-only metadata, never part of the model-visible
+      // tool result, history list, usage snapshots or activity polling.
+      const cards=cardClient?.();
+      if(!cards||!callId) return result({available:false});
+      try {
+        const data=view==='progress'?cards.dashboardProgress(callId):dashboardText(callId,view);
+        if(data) return {...result({available:true}),_meta:{callDetail:data}};
+      } catch { /* Expired, damaged and unavailable records do not reveal content. */ }
+      return result({available:false});
+    }
     if(view==='timeline') return result(callId?usage({callId}):{timeline:null});
     if(view==='history') {
       const snapshot=usage({since,force:!since});

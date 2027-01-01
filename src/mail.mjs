@@ -57,6 +57,26 @@ export function savedReply(id,viewKey) {
     .get(id,domain,digest(viewKey),Date.now()));
   if(row?.result)return unseal(dir,id+':result',row.result);
 }
+
+// Explicit dashboard reads never claim a delivery or change retention. The
+// authenticated input is the authority for project identity, not the display
+// name in usage history. Only read the result blob for the Result tab.
+export function dashboardText(id,field) {
+  if(!['instruction','answer'].includes(field)||!ready()) return;
+  const row=store(db=>db.prepare(`SELECT input,expires,CASE WHEN ? THEN result END AS reply
+    FROM mail WHERE id=? AND domain=? AND phase!='prepared'
+    AND (expires>? OR (phase IN ('active','waiting') AND expires IS NULL))`)
+    .get(Number(field==='answer'),id,domain,Date.now()),true);
+  if(!row?.input) return;
+  const {project,prompt}=unseal(dir,id+':input',row.input);
+  if(!project?.enabled) return;
+  try {checkProject(project);} catch {return;}
+  if(field==='answer'&&!row.reply) return;
+  const text=field==='instruction'?prompt:unseal(dir,id+':result',row.reply).answer;
+  if(typeof text!=='string'||(row.expires!=null&&row.expires<=Date.now())) return;
+  return {text,expires:row.expires};
+}
+
 // Headless calls have no card ID. Only an unacknowledged, disconnected
 // request from the same verified caller can be reattached by exact input.
 // Identical concurrent requests on live connections remain independent.

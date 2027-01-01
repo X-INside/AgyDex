@@ -174,8 +174,28 @@
 <div><span>MCP 工具名</span><span class="row"><small>固定</small><code>codex_exec</code></span></div>
 <div><span>插件版本</span><span id="policyVersion"></span></div>
 </article>
-<details class="notes"><summary>统计与隐私说明</summary><p>调用记录按 Antigravity 主会话分组，标题来自本机的会话索引。未识别的调用单独列出。日期按任务开始时的本地时间统计。</p><p>用量页根据数量显示原值、万或亿。点击用量旁的信息按钮可查看精确值。总 Token 为输入与输出之和（输入含缓存），取自 Codex CLI 的用量事件。早期记录只有总数时，输入和输出显示「—」。账号额度百分比包含其他客户端的使用，不能直接折算为插件消耗。失败和中止的任务也可能产生用量。</p><p>插件记录项目文件夹名、会话标识摘要、模型、时间、档位、状态和用量。不会保存任务原文、计划内容或回复。</p></details></section>
+<details class="notes"><summary>统计与隐私说明</summary><p>调用记录按 Antigravity 主会话分组，标题来自本机的会话索引。未识别的调用单独列出。日期按任务开始时的本地时间统计。</p><p>用量页根据数量显示原值、万或亿。点击用量旁的信息按钮可查看精确值。总 Token 为输入与输出之和（输入含缓存），取自 Codex CLI 的用量事件。早期记录只有总数时，输入和输出显示「—」。账号额度百分比包含其他客户端的使用，不能直接折算为插件消耗。失败和中止的任务也可能产生用量。</p><p>用量记录包含项目文件夹名、会话标识摘要、模型、时间、档位、状态和用量，不含任务原文、计划内容或回复。仅在点击「结果」或「Prompt」时，面板才从本机加密记录中读取相应原文。项目须处于开启状态，记录在任务结束或回传后保留 7 天。</p></details></section>
 
+<template id="callDetail">
+  <div class="callBody">
+    <div class="detailBar">
+      <div class="switch" role="group" aria-label="任务详情"></div>
+      <span class="shortId"></span>
+      <button class="detailCopy" hidden><svg viewBox="0 0 20 20" aria-hidden="true"><rect x="7" y="7" width="10" height="10" rx="2"/><path d="M4 13H3V3h10v1"/></svg><span>复制</span></button>
+    </div>
+    <div data-pane="progress">
+      <div class="stream">
+        <div class="detailFeed" tabindex="0" role="log" aria-label="Codex 公开进展" aria-live="polite"></div>
+        <button class="toLatest" hidden>↓ 最新进展</button>
+      </div>
+      <small class="detailSummary"></small>
+    </div>
+    <div data-pane="steps" class="timeline" hidden>正在读取时间线…</div>
+    <pre data-pane="answer" tabindex="0" aria-live="polite" hidden></pre>
+    <pre data-pane="instruction" tabindex="0" aria-live="polite" hidden></pre>
+    <div data-pane="facts" hidden></div>
+  </div>
+</template>
 </main>
 <dialog id="aliasDialog" aria-labelledby="aliasTitle">
 <form id="aliasForm">

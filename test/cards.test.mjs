@@ -4,6 +4,8 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import {randomUUID} from 'node:crypto';
+import {DatabaseSync} from 'node:sqlite';
+import {database} from '../src/ledger.mjs';
 import {fileURLToPath,pathToFileURL} from 'node:url';
 import {Client} from '@modelcontextprotocol/sdk/client/index.js';
 import {StdioClientTransport} from '@modelcontextprotocol/sdk/client/stdio.js';
@@ -168,6 +170,39 @@ test('built desktop MCP creates two distinct views, streams progress and returns
       const after=(await reopened.callTool({name:'codex_card_progress',arguments:{view:b.view}})).structuredContent;
       assert.equal(after.status,'completed');
       assert.ok(after.timeline.stages.length>0);
+      const detail=async(view,callId=b.callId,connection=reopened)=>{
+        const response=await connection.callTool({name:'agydex_stats',arguments:{view,callId}});
+        assert.ok(!response.isError,JSON.stringify(response.content));
+        assert.doesNotMatch(JSON.stringify([response.content,response.structuredContent]),/unsafe|private prompt|resultKey/);
+        return response._meta?.callDetail;
+      };
+      const instruction=await detail('instruction');
+      assert.equal(instruction?.text,prompt);
+      assert.ok(instruction.expires>Date.now());
+      assert.deepEqual(Object.keys(instruction).sort(),['expires','text']);
+      assert.equal((await detail('answer')).text,second.content[0].text);
+      assert.equal(await detail('answer',a.callId),undefined);
+      assert.equal((await detail('instruction',a.callId)).text,'wait');
+      assert.equal(await detail('instruction',randomUUID()),undefined);
+      assert.equal(await detail('progress'),undefined);
+      const live=await detail('progress',b.callId,client);
+      assert.ok(Array.isArray(live.feed.blocks));
+      assert.doesNotMatch(JSON.stringify(live),/unsafe|resultKey|private prompt|instruction|answer/);
+      assert.doesNotMatch(JSON.stringify(await call('agydex_stats',{view:'history'})),/unsafe|resultKey|private prompt/);
+      const toggle=enabled=>call('agydex_switch',{id,revision:p.revision,enabled});
+      await toggle(false);
+      assert.equal(await detail('instruction'),undefined);
+      assert.equal(await detail('answer'),undefined);
+      assert.equal(await detail('progress',b.callId,client),undefined);
+      await toggle(true);
+      assert.equal((await detail('instruction')).text,prompt);
+      const db=new DatabaseSync(database(policy));
+      try {
+        db.exec('PRAGMA busy_timeout=2500');
+        db.prepare('UPDATE mail SET expires=? WHERE id=?').run(Date.now()-1000,b.callId);
+        assert.equal(await detail('answer'),undefined);
+        assert.equal(await detail('instruction'),undefined);
+      } finally {db.close();}
       assert.equal((await call('codex_card_progress',{view:'../bad'})).isError,true);
       assert.equal(fs.readdirSync(path.join(policy,'usage')).filter(n=>n.endsWith('.json')).length,2);
     }finally{c.abort();await first;}

@@ -26,7 +26,7 @@ const ui = await build({
 const read=file=>fs.readFileSync(file,'utf8');
 for(const [name,template,css] of [['app','index','style'],['card','card','card']]){
   const script=ui.outputFiles.find(f=>path.basename(f.path)===name+'.js');
-  const html=read('ui/'+template+'.html').replace('/*css*/',()=>read('ui/'+css+'.css'))
+  const html=read('ui/'+template+'.html').replace('/*css*/',()=>read('ui/'+css+'.css')+'\n'+read('ui/task-detail.css'))
     .replace('<!--logo-->',()=>read('assets/logo.svg'))
     .replace('/*app*/',()=>script.text.replace(/<\/script/gi,'<\\/script'));
   fs.writeFileSync('dist/'+name+'.html',html);

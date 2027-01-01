@@ -3,7 +3,8 @@ import {App} from '@modelcontextprotocol/ext-apps';
 import {version} from '../plugin.json';
 import {commandSummary,displayTimeline,replyStatus} from './timeline.mjs';
 import {taskStatus,queueLabels,routeLabel} from './outcome.mjs';
-import {showProgress,healthSummary} from './progress.mjs';
+import {healthSummary} from './progress.mjs';
+import {taskTabs,copyControl,progressStream} from './task-detail.mjs';
 
 const app=new App({name:'AgyDex Card',version},{});
 const $=id=>document.getElementById(id);
@@ -22,7 +23,8 @@ function duration(ms) {
   return (s>=3600?pad(Math.floor(s/3600))+':':'')+pad(Math.floor(s/60)%60)+':'+pad(s%60);
 }
 let state={},view,resultKey,expanded=false,tab='progress',generation=0,scheduled,clock;
-const copyTimers={};
+const resetCopy=copyControl($('copy'),$('copied'),()=>$(tab));
+const resetReply=copyControl($('copyReply'),$('copyReply'),()=>$('answer'));
 let receipt={};
 const logTab=()=>tab==='steps'||tab==='progress';
 // The conversation controls the frame width. Keep the header on one line
@@ -105,12 +107,7 @@ async function loadAnswer(attempt=0) {
   if(attempt<2) target.retry=setTimeout(()=>loadAnswer(attempt+1),attempt?1200:300);
   else showAnswer(error);
 }
-function follow() {
-  const log=$('feed');
-  $('latest').hidden=log.scrollHeight-log.scrollTop-log.clientHeight<12;
-}
-$('feed').onscroll=follow;
-$('latest').onclick=()=>{$('feed').scrollTop=$('feed').scrollHeight;follow();};
+const renderProgress=progressStream($('feed'),$('latest'));
 function detail(){
   fit();
   syncDelivery();
@@ -131,8 +128,8 @@ function detail(){
   })[state.status]??'该次调用没有可显示的阶段记录。';
   if(tab==='progress') {
     $('health').hidden=state.status!=='running';
-    showProgress($('feed'),state,hint);
-    tick();follow();
+    renderProgress(state,hint);
+    tick();
   } else if(state.timeline?.stages?.length) {
     displayTimeline($('trace'),state,state.timeline,labels[state.status],duration);
     $('trace').querySelector('.stepsLog').tabIndex=0;
@@ -163,19 +160,16 @@ function render(input) {
   }
   tick();detail();
 }
-function tabs(next) {
+const tabs=taskTabs(document.querySelector('.switch'),{
+  progress:$('progress'),steps:$('steps'),answer:$('answer'),instruction:$('instruction')
+},next=>{
   tab=next;
-  for(const button of document.querySelectorAll('.switch button')) {
-    const name=button.getAttribute('aria-controls');
-    button.setAttribute('aria-pressed',String(tab===name));
-    if(name!=='answer') $(name).hidden=tab!==name;
-  }
-  clearTimeout(copyTimers.copied);
-  set('copied','复制');
+  resetCopy();
   $('task').hidden=!logTab();
   $('copy').hidden=logTab()||tab==='answer'&&$('answer').dataset.help!=='false';
   detail();
-}
+},{externalAnswer:true});
+tabs('progress');
 $('toggle').onclick=()=>{
   expanded=!expanded;
   $('toggle').setAttribute('aria-expanded',String(expanded));
@@ -183,28 +177,6 @@ $('toggle').onclick=()=>{
   $('details').hidden=!expanded;
   detail();
 };
-for(const button of document.querySelectorAll('.switch button'))
-  button.onclick=()=>tabs(button.getAttribute('aria-controls'));
-async function copyText(source,label){
-  const target=receipt;
-  const current=()=>target===receipt&&(label==='copyReply'||source===$(tab));
-  try{
-    await navigator.clipboard.writeText(source.textContent);
-    if(!current()) return;
-    set(label,'已复制');
-  } catch {
-    if(!current()) return;
-    const range=document.createRange();
-    range.selectNodeContents(source);
-    const selection=getSelection();
-    selection.removeAllRanges();selection.addRange(range);
-    set(label,'请按 Ctrl+C');
-  }
-  clearTimeout(copyTimers[label]);
-  copyTimers[label]=setTimeout(()=>set(label,'复制'),2500);
-}
-$('copy').onclick=()=>copyText($(tab),'copied');
-$('copyReply').onclick=()=>copyText($('answer'),'copyReply');
 function warning(text=''){
   set('warning',text);
   $('warning').hidden=!text;
@@ -250,12 +222,11 @@ app.ontoolinput=({arguments:args})=>{
 app.ontoolresult=result=>{
   generation++;clearTimeout(scheduled);
   clearTimeout(receipt.retry);
-  clearTimeout(copyTimers.copyReply);
+  resetReply();
   receipt={};
   view=resultKey=undefined;
   state={};
   showAnswer('');
-  set('copyReply','复制');
   set('replyId','');
   set('task','');
   $('feed').replaceChildren();

@@ -25,21 +25,16 @@
   <section id="details" hidden>
     <div id="summary" hidden></div>
     <div class="bar">
-      <div class="switch" role="group" aria-label="任务详情">
-        <button id="showProgress" aria-controls="progress" aria-pressed="true">进展</button>
-        <button id="showSteps" aria-controls="steps" aria-pressed="false">时间线</button>
-        <button id="showResult" aria-controls="answer" aria-pressed="false">结果</button>
-        <button id="showPrompt" aria-controls="instruction" aria-pressed="false">Prompt</button>
-      </div>
+      <div class="switch" role="group" aria-label="任务详情"></div>
       <span id="task"></span>
-      <button id="copy" hidden><svg viewBox="0 0 20 20" aria-hidden="true"><rect x="7" y="7" width="10" height="10" rx="2"/><path d="M4 13H3V3h10v1"/></svg><span id="copied">复制</span></button>
+      <button id="copy" class="detailCopy" hidden><svg viewBox="0 0 20 20" aria-hidden="true"><rect x="7" y="7" width="10" height="10" rx="2"/><path d="M4 13H3V3h10v1"/></svg><span id="copied">复制</span></button>
     </div>
     <div id="progress">
       <div id="health" hidden>
         <span id="process"></span><span id="freshness"></span>
       </div>
       <div class="stream">
-        <div id="feed" tabindex="0" role="log" aria-label="Codex 公开进展" aria-live="polite"></div>
+        <div id="feed" class="detailFeed" tabindex="0" role="log" aria-label="Codex 公开进展" aria-live="polite"></div>
         <button id="latest" hidden>↓ 最新进展</button>
       </div>
     </div>

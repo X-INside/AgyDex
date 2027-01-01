@@ -1,3 +1,4 @@
+import {historyDetail} from './history-detail.mjs';
 import {appearance} from './appearance.mjs';
 import {App} from '@modelcontextprotocol/ext-apps';
 import {version} from '../plugin.json';
@@ -164,6 +165,7 @@ document.addEventListener('keydown',e=>{
 
 function setTab(next,readEditor=true) {
   setQuota(false);
+  if(tab!==next) closeDetails();
   if(next==='records'&&(tab==='tasks'||tab==='usage')) recordSource=tab;
   if(next!=='records') highlight='';
   tab=next;page=0;
@@ -436,21 +438,47 @@ async function showTrace(detail) {
       trace=await traces.get(id);
     }
     if(!trace) throw Error('missing');
-    if(!target.isConnected||!detail.open) return;
+    if(!target.isConnected||!detail.open||target.hidden) return;
     const steps=target.querySelector('.events');
     if(!steps) target.innerHTML='<div class="path"></div><div class="events"></div>';
     target.querySelector('.path').innerHTML=milestones(r,trace);
     displayTimeline(target.querySelector('.events'),r,trace,statuses[r.status],duration);
+    target.querySelector('.stepsLog').tabIndex=0;
   } catch {
     traces.delete(id);
     target.textContent='未能加载时间线，重新展开可重试。';
   }
 }
+const controllers=new WeakMap();
+async function readDetail(view,callId) {
+  const reply=await app.callServerTool({name:dashboardTools.stats,arguments:{view,callId}});
+  if(reply.isError) throw Error('detail');
+  return reply._meta?.callDetail;
+}
+function openDetail(el) {
+  const id=el.dataset.call;
+  const row=liveRows.get(id)??rows.find(r=>r.id===id);
+  if(!row||!watchHistory()||el.closest('.session:not([open])')||$('records').hidden) return;
+  if(!controllers.has(el)) controllers.set(el,historyDetail(el,$('callDetail'),readDetail,showTrace));
+  controllers.get(el).open(row);
+}
+function closeDetails(container=$('log')) {
+  for(const el of container.querySelectorAll('[data-call][open]')) controllers.get(el)?.close();
+}
 $('log').addEventListener('toggle',event=>{
   const el=event.target;
-  if(!el.dataset.call||!el.isConnected) return;
-  if(el.open) showTrace(el);
-  else if(el.dataset.key===highlight&&el.isConnected) {highlight='';el.classList.remove('target');}
+  if(!el.isConnected) return;
+  if(el.classList.contains('session')) {
+    if(!el.open) closeDetails(el);
+    else for(const call of el.querySelectorAll('[data-call][open]')) openDetail(call);
+    return;
+  }
+  if(!el.dataset.call) return;
+  if(el.open) openDetail(el);
+  else {
+    controllers.get(el)?.close();
+    if(el.dataset.key===highlight) {highlight='';el.classList.remove('target');}
+  }
 },true);
 // Native details owns the state. Keep the action and chevron together when
 // polling restores an expanded session or the user toggles it by keyboard.
@@ -475,14 +503,14 @@ function table(items,overview) {
       result+'<time>'+elapsed(r.end?r.end-r.start:null)+'</time>':
       '<summary class="grid"><span>'+date(r.start)+(overview?'':ordinal)+'</span>'+caller+cells([kind])+result+cells([number(t?.input),number(t?.output)]);
     return '<details data-call="'+r.id+'" data-key="call-'+r.id+'">'+summary+
-      disclosure('详情')+'</summary><div class="breakdown">'+
+      disclosure('详情')+'</summary><div class="callFacts"><div class="breakdown">'+
       cells([callerSource(r)+' · '+callerName(r),...(r.caller?['主会话「'+sessionName(r)+'」']:[]),
         '#'+r.id.slice(0,8),r.project,kind,...(r.model?[r.model]:[]),status,
         '档位 '+r.requested+' → '+r.effort,reasons[r.reason],...(r.route?[routeLabel(r)]:[]),
         ...(t?['输入 '+number(t.input),'其中缓存 '+number(t.cached),'输出 '+number(t.output),'推理 '+number(t.reasoning)]:['总 Token '+number(token(r))])])+
         '<span>耗时 '+(r.status==='running'?'<time data-since="'+r.start+'">'+duration(Date.now()-r.start)+'</time>':duration(r.end?r.end-r.start:null))+'</span>'+
         '</div><div class="diagnostics">'+diagnostics(r)+'</div>'+
-        (r.hasTimeline?'<section class="timeline">正在读取时间线…</section>':'')+'</details>';
+        '</div></details>';
   }).join('');
 }
 function sessionBlock(group) {
@@ -519,19 +547,21 @@ function drawLog(selected,overview) {
   $('next').disabled=page>=pages-1;
   put('page',(page+1)+' / '+pages+' · '+calls.length+' 次调用');
   $('log').hidden=!items.length&&calls.length>0;
+  closeDetails();
   if(!items.length) {
     $('log').innerHTML='<div class="empty"><svg viewBox="0 0 24 24"><path d="M3 4v16h18M8 15V9m5 6V5m5 10v-4"/></svg><h3>' +
       (!loaded?'正在读取记录…':rows.length?'没有匹配的记录':'还没有插件调用记录')+'</h3><small>'+
       (!loaded?'':rows.length?'试试切换日期或筛选条件。':'通过 /delegate-codex 发起任务后，明细会出现在这里。<br>连接检查不计入用量。')+'</small></div>';
     return;
   }
-  const open=new Set(preserve?[...$('log').querySelectorAll('details[open]')].map(el=>el.dataset.key):[]);
+  const open=new Map(preserve?[...$('log').querySelectorAll('details[open]')].map(el=>[el.dataset.key,el]):[]);
   if(focusCall) highlight=focusCall;
   const slice=items.slice(page*size,(page+1)*size);
   const html=recent?table(slice,true):slice.map(sessionBlock).join('');
   $('log').innerHTML=html;
   for(const detail of $('log').querySelectorAll('details')) {
     const key=detail.dataset.key;
+    if(detail.dataset.call) detail.dataset.pane=key===focusCall?'steps':open.get(key)?.dataset.pane||'progress';
     if(open.has(key)||key==='group-'+expandOnce||key===focusCall) detail.open=true;
     if(key===highlight&&detail.open) detail.classList.add('target');
     if(key===focusCall) requestAnimationFrame(()=>{
@@ -590,7 +620,7 @@ async function local(auto=false) {
         const detail=$('log').querySelector('[data-call="'+r.id+'"]');
         if(!detail) continue;
         detail.querySelector('.diagnostics').innerHTML=diagnostics(r);
-        showTrace(detail);
+        controllers.get(detail)?.update(r);
       }
       clocks();
       return;
@@ -624,9 +654,17 @@ async function local(auto=false) {
     if(seq===request&&watchHistory()) poll=setTimeout(()=>local(true),1000);
   }
 }
-document.addEventListener('visibilitychange',()=>{if(watchHistory()) local(loaded);else clearTimeout(poll);},{signal});
+document.addEventListener('visibilitychange',()=>{
+  if(watchHistory()) {
+    for(const el of $('log').querySelectorAll('[data-call][open]')) openDetail(el);
+    local(loaded);
+  } else {
+    clearTimeout(poll);
+    closeDetails();
+  }
+},{signal});
 const clockTimer=setInterval(()=>{if(watchHistory()) clocks();},1000);
-signal.addEventListener('abort',()=>{clearTimeout(poll);clearInterval(clockTimer);request++;projectRequest++;});
+signal.addEventListener('abort',()=>{closeDetails();clearTimeout(poll);clearInterval(clockTimer);request++;projectRequest++;});
 let renaming;
 $('log').onclick=event=>{
   const button=event.target.closest('[data-alias]');

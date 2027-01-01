@@ -194,7 +194,7 @@ async function main() {
     if(schemaChanged||execTool.description!==description) execTool.update({description});
     advertised=settings;
   }
-  updateToolRegistration=dashboard(server,updateTool);
+  updateToolRegistration=dashboard(server,updateTool,()=>inline?cards:null);
   // The global sidebar and project sessions may use distinct MCP processes.
   fs.watchFile(settingsFile(),{persistent:false,interval:1000},()=>{
     try {updateTool(readSettings());} catch { /* A busy file will be read on the next call. */ }

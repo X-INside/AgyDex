@@ -46,8 +46,9 @@ function host({html,initial,previous}) {
   const projects=['AgyDex','Checkout',long].map((name,i)=>({name,roots:['C:/Projects/'+name],id:i+'',enabled:!i,revision:'test'}));
   let quota={limits:[{left:92,minutes:10080,reset:now+604800000}],updated:now},queue=[];
   let changes,updateResult,broken=false;
-  const updateCalls=[];
+  const updateCalls=[],textReads=[];
   window.fixture={
+    textReads,hold:false,unavailable:false,
     theme:theme=>panel.contentWindow.postMessage({jsonrpc:'2.0',method:'ui/notifications/host-context-changed',params:{theme}},'*'),
     palette:variables=>panel.contentWindow.postMessage({jsonrpc:'2.0',method:'ui/notifications/host-context-changed',params:{styles:{variables}}},'*'),
     load:value=>{rows=value;},
@@ -76,6 +77,20 @@ function host({html,initial,previous}) {
           .replace('</style>','body{--loaded: "'+version+'"}</style>');
         const dashboardHtml=broken?next.replace(/<script>[\s\S]+<\/script>/,'<script>void 0<\/script>'):next;
         return reply({content:[],structuredContent:{...config,version},_meta:{dashboardHtml,agydexRuntime:{version}}});
+      }
+      if(a.view==='progress'){
+        if(window.fixture.noFeed)return reply({content:[],structuredContent:{available:false}});
+        const feed={blocks:[{kind:'commentary',at:now-24000,text:'已完成热更新检查，正在核对面板重载后的任务状态。'},
+          {kind:'actions',at:now-20000,commands:3,files:2,edits:2}]};
+        return reply({content:[],structuredContent:{available:true},_meta:{callDetail:{feed}}});
+      }
+      if(a.view==='answer'||a.view==='instruction'){
+        window.fixture.textReads.push(a);
+        const text=(a.view==='answer'?'回复内容':'原始指令')+' '+a.callId.slice(0,8)+' <b>纯文本</b>';
+        const deliver=()=>reply({content:[],structuredContent:{available:true},_meta:{callDetail:{text,expires:Date.now()+(window.fixture.ttl??600000)}}});
+        if(window.fixture.unavailable)return reply({content:[],structuredContent:{available:false}});
+        if(window.fixture.hold){window.fixture.deliver=deliver;return;}
+        return deliver();
       }
       if(a.view==='activity'){
         result={stamp:'fresh',queue,changes,removed:[]};
@@ -135,7 +150,7 @@ try {
       const errors=[];
       const width=document.documentElement.clientWidth;
       if(el.scrollWidth>width+1)errors.push('page='+el.scrollWidth);
-      for(const node of el.querySelectorAll('header,nav,.filters,.picker,.row,.sessionStats,.session>summary,.fold,.sessionCalls,#cliPath,#cliLocation summary,.task,.taskStats,.taskMeta,.callRow,.grid,.numbers>div,.metrics,.projectRow,.editorFoot,.between,.tick,.state,.step,.bar span,#account,#secondary,button:not(.taskName)')){
+      for(const node of el.querySelectorAll('header,nav,.filters,.picker,.row,.sessionStats,.session>summary,.fold,.sessionCalls,#cliPath,#cliLocation summary,.task,.taskStats,.taskMeta,.callRow,.callBody,.detailBar,.switch,.grid,.numbers>div,.metrics,.projectRow,.editorFoot,.between,.tick,.state,.step,.bar span,#account,#secondary,button:not(.taskName)')){
         const b=node.getBoundingClientRect();
         if(!b.width)continue;
         if(b.left<-1||b.right>width+1||node.scrollWidth>node.clientWidth+2)errors.push(node.id||node.className||node.tagName);
@@ -153,7 +168,65 @@ try {
   assert.match(await loc('.taskMeta').innerText(),/AgyDex · gpt-6.3-astra · MAX/);
   await shot('first-load');
   await click('.callRow');
-  await loc('.callRow + .breakdown').first().waitFor();
+  const call=loc('[data-call]').first();
+  const pane=name=>call.locator('[data-pane="'+name+'"]');
+  const switchTab=name=>call.locator('button[aria-controls$="-'+name+'"]').click();
+  const reads=()=>page.evaluate(()=>window.fixture.textReads.map(a=>a.view));
+  await pane('progress').locator('.commentary').waitFor();
+  assert.deepEqual(await call.locator('.switch button').allTextContents(),['进展','时间线','结果','Prompt','明细']);
+  assert.equal(await pane('facts').isVisible(),false);
+  assert.equal(await call.locator('.stepsLog').count(),0);
+  await shot('call-progress');
+  await setWidth(400);
+  await check('progress 400');
+  await shot('call-progress-narrow');
+  await setWidth(1024);
+  await switchTab('steps');
+  await pane('steps').locator('.stepsLog').waitFor();
+  await shot('call-timeline');
+  await switchTab('facts');
+  assert.match(await pane('facts').innerText(),/输入 24,050/);
+  assert.deepEqual(await reads(),[]);
+  await switchTab('instruction');
+  await pane('instruction').filter({hasText:'原始指令 a0000002'}).waitFor();
+  assert.equal(await pane('instruction').locator('b').count(),0);
+  await call.evaluate(()=>Object.defineProperty(navigator,'clipboard',{value:{writeText:text=>{window.clip=text;}}}));
+  await call.locator('.detailCopy').click();
+  assert.equal(await call.evaluate(()=>window.clip),await pane('instruction').textContent());
+  await switchTab('answer');
+  await pane('answer').filter({hasText:'回复内容 a0000002'}).waitFor();
+  assert.equal(await pane('instruction').textContent(),'');
+  await loc('.callRow').nth(1).click();
+  await loc('[data-call]').nth(1).locator('button[aria-controls$="-instruction"]').click();
+  await loc('[data-call]').nth(1).locator('pre').filter({hasText:'原始指令 a0000003'}).waitFor();
+  assert.match(await pane('answer').innerText(),/回复内容 a0000002/);
+  for(const width of [400,355,320]){await setWidth(width);await check('copy '+width);}
+  await setWidth(1024);
+  await loc('.callRow').nth(1).click();
+  await click('.callRow');
+  await call.locator('.callBody').waitFor({state:'hidden'});
+  await page.evaluate(()=>{window.fixture.noFeed=true;});
+  await click('.callRow');
+  await pane('progress').waitFor();
+  await pane('progress').locator('.actions').filter({hasText:'已运行 3 条命令'}).waitFor();
+  assert.equal(await pane('answer').textContent(),'');
+  assert.deepEqual(await reads(),['instruction','answer','instruction']);
+  await page.evaluate(()=>{window.fixture.noFeed=false;window.fixture.ttl=400;});
+  await switchTab('answer');
+  await pane('answer').filter({hasText:'回复内容'}).waitFor();
+  await pane('answer').filter({hasText:'记录已过期'}).waitFor();
+  assert.equal(await call.locator('.detailCopy').isVisible(),false);
+  await page.evaluate(()=>{window.fixture.unavailable=true;window.fixture.ttl=undefined;});
+  await switchTab('answer');
+  await pane('answer').filter({hasText:'未找到'}).waitFor();
+  assert.equal(await call.locator('.detailCopy').isVisible(),false);
+  await page.evaluate(()=>{window.fixture.unavailable=false;window.fixture.hold=true;});
+  await switchTab('instruction');
+  await page.waitForFunction(()=>window.fixture.deliver!==undefined);
+  await switchTab('steps');
+  await page.evaluate(()=>{window.fixture.deliver();window.fixture.hold=false;});
+  await pane('steps').waitFor();
+  assert.equal(await pane('instruction').textContent(),'');
   await click('.callRow');
   await page.evaluate(()=>window.fixture.palette({'--color-background-primary':'#18161c','--color-text-primary':'#dad4e4','--font-sans':'"Segoe UI"'}));
   await loc('html[data-theme=dark]').waitFor();
@@ -204,8 +277,10 @@ try {
   await click('[data-call]>summary');
   assert.equal(await loc('[data-call]>summary>.fold').first().innerText(),'收起');
   assert.equal(await loc('[data-call][open]').count(),1);
+  await click('[data-call][open] button[aria-controls$="-facts"]');
   assert.match(await loc('[data-call][open] .breakdown').innerText(),/主线程 · 续接/);
   assert.match(await loc('[data-call][open] .callStats').innerText(),/非零退出 1/);
+  await click('[data-call][open] button[aria-controls$="-steps"]');
   await loc('.milestones').first().waitFor();
   assert.match(await loc('[data-call][open] .stepsLog .problem').innerText(),/退出码 1/);
   assert.match(await loc('[data-call][open] .stepsLog li:last-child').innerText(),/已完成/);
@@ -269,6 +344,16 @@ try {
         const start=await loc('.session').first().boundingBox(),end=await loc('.session').nth(2).boundingBox();
         await page.screenshot({path:output+'/sessions-'+theme+'.png',clip:{x:0,y:start.y-8,width:1024,height:end.y+end.height-start.y+16}});
         await session.locator('[data-call]>summary').first().click();
+        const opened=session.locator('[data-call][open]');
+        await opened.locator('button[aria-controls$="-instruction"]').click();
+        await opened.locator('pre').filter({hasText:'原始指令'}).waitFor();
+        const before=await reads();
+        await summary.click();
+        await page.waitForFunction(()=>!document.querySelector('iframe').contentDocument.querySelector('.session [data-call][open] pre[data-pane=instruction]').textContent);
+        await summary.click();
+        await opened.locator('[data-pane=progress]').waitFor();
+        assert.deepEqual(await reads(),before);
+        await session.locator('[data-call][open] button[aria-controls$="-steps"]').click();
         await session.locator('.stepsLog').first().waitFor();
         assert.equal(await loc('.session[open]').count(),1);
       }
@@ -442,6 +527,12 @@ try {
     assert.equal(await loc('#maxConcurrent').inputValue(),'4');
     await go('tasks');
     await loc('#tasks summary').waitFor();
+    await click('.callRow');
+    await pane('progress').locator('.commentary').waitFor();
+    assert.deepEqual(await reads(),[]);
+    await switchTab('answer');
+    await pane('answer').filter({hasText:'回复内容 a0000002'}).waitFor();
+    assert.deepEqual(await reads(),['answer']);
     assert.equal(await page.evaluate(()=>window.fixture.connections),1);
     console.log('Panel and both drafts migrated from '+oldVersion+' to '+current);
   }

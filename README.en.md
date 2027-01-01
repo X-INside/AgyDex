@@ -241,7 +241,7 @@ Conversation mode applies when no policy is set. Upgrades preserve saved choices
 
 ## Dashboard
 
-AgyDex opens on 任务 (Tasks). Select 全部调用 (All calls) to open the call history. Expand a conversation with 展开 and select 详情 for the thread, token count and command status of one call. The screenshot uses sample data.
+AgyDex opens on 任务 (Tasks). Select 全部调用 (All calls) to open the call history. Expand a conversation with 展开 and select 详情 to open the corresponding task card. The screenshot uses sample data.
 
 <p align="center">
   <picture>
@@ -264,6 +264,10 @@ AgyDex opens on 任务 (Tasks). Select 全部调用 (All calls) to open the call
 任务 (Tasks) and 用量 (Usage) keep separate filters. 全部调用 carries the selected project and date into the history. Use the back button to return to the original tab. The dashboard uses the colors and fonts supplied by Antigravity when available. To lock the panel to a light or dark theme, open 设置 → 插件设置.
 
 **Live tasks** · Click a task name to open its call, or the arrow to inspect activity and command counts. If the conversation is unknown, the dashboard shows only that call. Incremental updates preserve collapsed groups. A progress bar appears only when the CLI emits structured plan steps with completion states. It counts finished steps in the current plan, which can change. Progress tracking leaves the prompt untouched and makes no requests to the model.
+
+**Call cards** · Recent calls, conversation groups and All calls share the conversation card’s tab controls, progress scrolling and copy action. Each call opens on 进展 (Progress). Public updates are available briefly in the original card process. Other calls show command counts or task status. Select 时间线 for stages or 明细 for thread, effort, token and command details.
+
+The dashboard reads the reply or prompt only when you select 结果 or Prompt. Access requires a locally authorized project that is still enabled and an unexpired [encrypted record](#shared-scheduling-and-recovery). Switching tabs or collapsing a card clears its displayed text. Viewing a reply leaves delivery to the conversation intact. Usage records contain neither prompts nor replies.
 
 **Timeline** · Visible task, usage and history views poll for changes every second. Call numbers distinguish concurrent tasks in one conversation. Click a name to highlight the matching record. Narrow views retain task status. Expand a call for measured stages such as launch, command execution, file changes and finalization. Stages can overlap. Each record retains launch and the latest 47 stages, with an omission count. Commands with event IDs are deduplicated. Totals distinguish success, nonzero exits and unknown exit codes. Individual commands can fail even if the overall task completes.
 

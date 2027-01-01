@@ -1,0 +1,26 @@
+/* Shared by inline chat cards and individual calls in the dashboard. */
+.switch,.detailCopy{display:flex;align-items:center}
+.switch{gap:14px}
+.switch button,.detailCopy{
+  background:transparent;border:0;border-radius:0;padding:4px 0;
+  color:var(--sub);font-size:12px;line-height:1.5;white-space:nowrap
+}
+.switch button{font-weight:500;border-bottom:1.5px solid transparent}
+.switch button[aria-pressed=true]{color:var(--text);border-color:currentColor}
+.detailCopy{gap:5px}
+.detailCopy svg{width:14px;height:14px}
+.detailCopy:enabled:hover,.switch button:enabled:hover{color:var(--text);background:transparent}
+.stream{position:relative}
+.detailFeed{max-height:310px;overflow:auto;overscroll-behavior:contain;overflow-anchor:none;scrollbar-width:thin;
+  overflow-wrap:anywhere;user-select:text}
+.detailFeed p{margin:0}
+.detailFeed p+p{margin-top:10px}
+.detailFeed .commentary{white-space:pre-wrap;font-size:13px;line-height:1.72;color:var(--text)}
+.detailFeed :is(.actions,.muted,.current){font-size:12px;line-height:1.55;color:var(--sub)}
+.detailFeed :is(.actions,.current){display:flex;align-items:flex-start;gap:7px}
+.detailFeed .actions svg{flex:none;width:15px;height:15px;margin-top:2px;stroke:currentColor;fill:none;stroke-width:1.3;stroke-linecap:round;stroke-linejoin:round}
+.detailFeed .issue{color:var(--warn)}
+.detailFeed .current{align-items:center}
+.detailFeed .current time{white-space:nowrap;margin-left:auto}
+@container(max-width:400px){.switch{gap:11px}}
+@container(max-width:270px){.switch{gap:8px}}
