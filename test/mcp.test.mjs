@@ -92,6 +92,7 @@ test('built plugin negotiates stdio, advertises tools and rejects extra flags, w
     assert.equal(settings.longMinutes,15);
     assert.equal(settings.maxConcurrent,3);
     assert.equal(settings.prefixMode,'thread');
+    assert.match(settings.promptPrefix,/客观汇报结果、证据和局限。除非用户明确要求，否则不提供建议。决策留给主会话/);
     assert.match(settings.promptPrefix,/\[AGYDEX_BLOCKED\]/);
     assert.equal(settings.promptPrefix,defaults.promptPrefix);
     assert.match((await save({...settings,promptPrefix:'bad\0input'})).error,/空字符/);

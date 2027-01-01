@@ -142,6 +142,8 @@ AgyDex 仅在你检查更新时访问 [GitHub Releases](https://github.com/X-INs
 
 插件通过 UTF-8 标准输入传递 `prompt`，不转发整段 Antigravity 对话。默认每个 Codex 线程首次接收任务时，在原文前附上[提示词前缀](src/delegation.mjs)。续接时仅在前缀缺失或变更后补发。临时会话每次单独发送。真实委派使用本机登录的 Codex 账号，会消耗模型额度。
 
+默认前缀要求 Codex 执行任务，客观汇报结果、证据和局限，决策留给 Antigravity 主会话。受阻时列明待决策项。只有用户明确要求时，主会话才会在委派中向 Codex 征求建议。
+
 ## 并行委派与回执
 
 ### Codex 线程复用

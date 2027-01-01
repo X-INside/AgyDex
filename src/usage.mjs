@@ -29,14 +29,17 @@ const record=z.object({
   commands:count.nullable(),total:count.optional(),pid:count.optional(),
 });
 
-function write(file,data) {
+function write(file,data,attempt=0) {
   const temp=file+'.'+randomUUID()+'.tmp';
   try {
     fs.writeFileSync(temp,JSON.stringify(data),{flag:'wx',mode:0o600});
     fs.renameSync(temp,file);
-  } catch {
+  } catch(error) {
     try {fs.unlinkSync(temp);} catch {}
-    // Accounting errors must never trigger a retry of a paid task.
+    // A concurrent reader can briefly prevent replacement on Windows. Retry
+    // only the final snapshot, never a progress event, reply or CLI task.
+    if(data.end!==null&&attempt<4&&['EBUSY','EPERM','EACCES'].includes(error.code))
+      setTimeout(()=>write(file,data,attempt+1),25*2**attempt);
     return false;
   }
   return true;

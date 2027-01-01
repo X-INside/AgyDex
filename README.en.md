@@ -142,6 +142,8 @@ Clients without MCP Apps, including the agy CLI, continue to call `codex_exec` i
 
 The plugin sends `prompt` over UTF-8 stdin without forwarding the full Antigravity chat. By default, an [editable prompt prefix](src/delegation.mjs) precedes the original text once per Codex thread. Resumed threads receive it only if missing or changed. Each ephemeral call starts fresh. Delegations use your Codex account and can consume quota.
 
+The default prefix asks Codex to carry out the task and report results, evidence and limitations objectively. When blocked, Codex lists the decisions still needed. The Antigravity conversation retains decision-making authority and asks Codex for recommendations only when the user explicitly requests them.
+
 ## Parallel tasks and individual results
 
 ### Reusing Codex threads

@@ -72,6 +72,13 @@ test('UTF-8 task text stays literal and each reused thread gets the current brie
   const file=path.join(dir,'threads',first.pool+'-0.json');
   const saved=JSON.parse(fs.readFileSync(file,'utf8'));
   assert.equal(saved.brief.length,64);
+  saved.brief=digest('previous default prefix');
+  fs.writeFileSync(file,JSON.stringify(saved));
+  const revised=await run({prompt:'用户明确要求提供建议。'});
+  assert.equal(revised.thread,first.thread);
+  assert.equal(revised.briefed,true);
+  assert.equal(revised.prompt,'用户明确要求提供建议。');
+  assert.equal((await run()).briefed,false);
   delete saved.brief;
   fs.writeFileSync(file,JSON.stringify(saved));
   const upgraded=await run();

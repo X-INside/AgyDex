@@ -42,6 +42,27 @@ test('token accounting: no double count, no paths or thread IDs in the client',(
   assert.equal(history(dir).rows.length,1);
   assert.equal(history(dir).skipped,2);
 });
+test('a transient file lock retries only the final usage snapshot without sending another reply',async t=>{
+  const state=fs.mkdtempSync(path.join(dir,'locked-'));
+  const published=[];
+  const job=meter(state,'demo','exec',selection,Date.now(),undefined,true,undefined,undefined,
+    {publish:row=>published.push(row.status)});
+  const rename=fs.renameSync;
+  let attempts=0;
+  t.mock.method(fs,'renameSync',(from,to)=>{
+    if(path.dirname(to)===path.join(state,'usage')&&++attempts===1)
+      throw Object.assign(Error('sharing violation'),{code:'EPERM'});
+    return rename(from,to);
+  });
+  job.finish('completed');
+  assert.equal(history(state).rows[0].status,'running');
+  const until=Date.now()+2000;
+  while(attempts<2&&Date.now()<until) await pause(10);
+  assert.equal(attempts,2);
+  assert.equal(history(state).rows[0].status,'completed');
+  assert.deepEqual(published,['running','completed']);
+  assert.equal(fs.readdirSync(path.join(state,'usage')).length,1);
+});
 test('records written before credits were removed still load',()=>{
   const old=fs.mkdtempSync(path.join(dir,'legacy-'));
   fs.mkdirSync(path.join(old,'usage'));
