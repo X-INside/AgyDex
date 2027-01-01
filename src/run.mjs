@@ -268,6 +268,7 @@ function execute({cli,project,prompt,selection,args,routing,start,recover,contex
       }
       sent=true;
       child.stdin.end(prefix+prompt,'utf8');
+      usage.sent(prompt,prefix);
     }
     register();
   });

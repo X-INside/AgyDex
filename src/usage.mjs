@@ -26,6 +26,7 @@ const record=z.object({
     'verified_session','fixed_effort','per_call']),
   status:z.enum(['running','completed','blocked','command_failed','warning','failed','cancelled','timeout','interrupted']),
   thread:z.string().regex(uuid).nullable(), tokens:z.object({input:count,output:count,cached:count.nullable(),reasoning:count.nullable()}).nullable(),
+  promptStats:z.object({chars:count,prefixChars:count,estimatedTokens:count}).optional(),
   commands:count.nullable(),total:count.optional(),pid:count.optional(),
 });
 
@@ -45,6 +46,17 @@ function write(file,data,attempt=0) {
   return true;
 }
 function integer(n) { return Number.isSafeInteger(n) && n>=0 ? n : null; }
+// Count Unicode code points in the actual stdin parts, including whitespace.
+// The CLI reports input for the whole turn, not the task text in isolation.
+function promptCounts(body,prefix) {
+  let chars=0,prefixChars=0,ascii=0;
+  for(const ch of body) {
+    chars++;
+    if(ch.charCodeAt(0)<128) ascii++;
+  }
+  for(const _ of prefix) prefixChars++;
+  return {chars,prefixChars,estimatedTokens:chars-ascii+Math.ceil(ascii/4)};
+}
 // Local exec resume and fork report lifetime usage including prior turns.
 // Subtract the last committed snapshot once, even if the CLI repeats events.
 function turnTokens(totals,prior) {
@@ -85,6 +97,11 @@ export function meter(dir,root,mode,selection,start,session,json=true,caller,hoo
   try {fs.mkdirSync(folder,{recursive:true,mode:0o700});} catch {}
   publish(data);
   return {
+    sent(body,prefix) {
+      if(!session||caller&&caller!==session) return;
+      data.promptStats=promptCounts(body,prefix);
+      publish(data);
+    },
     total(n) { if(integer(n)!==null) data.total=n; },
     event(e,handoff=false) {
       if(typeof e?.type!=='string') return;
@@ -186,7 +203,7 @@ export function createHistoryReader(dir=policyDir) {
   const folder=path.join(dir,'usage'),aliasFile=path.join(dir,'session-names.json');
   let files=new Map(),rows=new Map(),info=new Map(),skipped=0;
   let stamp='',previous='',delta,mtime,aliasTime,indexTime,nextScan=0,nextTitles=0;
-  function refresh(force) {
+  function refresh(force,recipients) {
     const now=Date.now(),time=modified(folder),namesTime=modified(aliasFile);
     const scan=force||time!==mtime||now>=nextScan;
     const version=indexVersion(dir);
@@ -217,8 +234,11 @@ export function createHistoryReader(dir=policyDir) {
         changed=true;
       }
     }
-    if(!changed&&!titles) return;
-    const unique=new Map(),sessions=new Set();
+    // A new queued caller may not yet have a usage file. Resolve it using
+    // the same alias and title cache, without adding a call to the totals.
+    const sessions=new Set(recipients?.values());
+    if(!changed&&!titles&&[...sessions].every(id=>info.has(id))) return;
+    const unique=new Map();
     for(const [id,value] of files) {
       if(!value) {errors++;continue;}
       const existing=unique.get(value.key);
@@ -260,12 +280,13 @@ export function createHistoryReader(dir=policyDir) {
     stamp=randomUUID();
     delta={changes,removed,skipped,stamp};
   }
-  return ({since,activity=false,force=false,callId}={})=>{
-    refresh(force);
+  return ({since,activity=false,force=false,callId,queue,recipients}={})=>{
+    refresh(force,recipients);
     if(callId) return {timeline:rows.get(callId)?.timeline??null};
-    if(since===stamp) return {stamp};
-    if(activity&&since&&since===previous) return delta;
-    return {stamp,skipped,rows:[...rows.values()].map(r=>r.data).sort(newest)};
+    const snapshot=since===stamp?{stamp}:activity&&since&&since===previous?delta:
+      {stamp,skipped,rows:[...rows.values()].map(r=>r.data).sort(newest)};
+    if(!queue) return snapshot;
+    return {...snapshot,queue:queue.map(row=>({...row,...info.get(recipients?.get(row.id))}))};
   };
 }
 

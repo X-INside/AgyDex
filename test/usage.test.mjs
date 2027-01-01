@@ -136,6 +136,10 @@ test('live updates, removals and aliases merge into history, a lagging window ge
   assert.equal(added.change.changes.length,1);
   assert.equal(rows[0].status,'running');
   assert.deepEqual(read({since:first.stamp,activity:true}),added.change);
+  task.sent('ABCD中文🧪','前缀\n\n');
+  assert.equal(poll().live,false);
+  assert.deepEqual(rows[0].promptStats,{chars:7,prefixChars:4,estimatedTokens:4});
+  assert.doesNotMatch(JSON.stringify(rows),/ABCD|前缀|🧪/);
   task.event({type:'item.completed',item:{id:'1',type:'command_execution'}});
   assert.equal(poll().live,true);
   assert.equal(rows[0].commands,1);

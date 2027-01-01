@@ -30,8 +30,10 @@ test('only verified conversation + project can reuse a thread, fresh replaces it
   const {dir,run,context,project}=setup(t);
   const first=await run();
   assert.equal(first.route,'new');
+  assert.equal(first.promptStats.chars,'test private prompt'.length);
   for(const extra of [{continuation:'ephemeral'},{context:null}]) {
     const isolated=await run(extra);
+    if(!extra.continuation) assert.equal(isolated.promptStats,undefined);
     assert.equal(isolated.route,'ephemeral');
     assert.ok(isolated.args.includes('--ephemeral')&&!isolated.args.includes('resume'));
     await assert.rejects(run({continuation:isolated.callId}),/callId/);
@@ -44,6 +46,7 @@ test('only verified conversation + project can reuse a thread, fresh replaces it
   await assert.rejects(run({continuation:first.thread}),/callId/);
   await assert.rejects(run({continuation:'../../test'}));
   const child=await run({context:{...context,caller:digest('subtask')}});
+  assert.equal(child.promptStats,undefined);
   assert.equal(child.thread,first.thread);
   assert.equal(routeLabel(child),'主线程 · 续接');
   await assert.rejects(run({continuation:'fresh',prompt:'error'}));
@@ -64,8 +67,11 @@ test('UTF-8 task text stays literal and each reused thread gets the current brie
   const prompt=' \t数值 ∑αᵢ ≤ 1 🧪\r\n'+String.raw`$\frac{\partial L}{\partial \theta}$ & "中文" | $env:PATH`.repeat(2800)+'\n\n';
   const first=await run({prompt});
   assert.equal(first.prompt,prompt);
+  assert.equal(first.promptStats.chars,[...prompt].length);
+  assert.equal(first.promptStats.prefixChars,[...defaults.promptPrefix.trimEnd()].length+2);
   assert.equal(first.briefed,true);
   const next=await run({prompt});
+  assert.deepEqual(next.promptStats,{...first.promptStats,prefixChars:0});
   assert.equal(next.thread,first.thread);
   assert.equal(next.prompt,prompt);
   assert.equal(next.briefed,false);
@@ -98,6 +104,8 @@ test('editable prefixes reach stdin once per thread, on edits, or on every call 
   const changed=await run({prompt,continuation:first.callId});
   assert.equal(changed.thread,first.thread);
   assert.equal(changed.prompt,rule+'\n\n'+prompt);
+  assert.equal(changed.promptStats.prefixChars,[...rule+'\n\n'].length);
+  assert.deepEqual(history(dir).rows.find(r=>r.id===changed.callId).promptStats,changed.promptStats);
   assert.ok(!changed.args.join(' ').includes('实际负载'));
   assert.equal((await run({prompt})).prompt,prompt);
   for(const continuation of ['ephemeral','fresh']) {
@@ -126,6 +134,7 @@ test('custom output schemas preserve raw stdin and do not mark the thread as bri
   saveSettings({...readSettings(dir),command:defaults.command+' --output-schema result.json',promptPrefix:'custom',prefixMode:'always'},dir);
   const custom=await run();
   assert.equal(custom.briefed,false);
+  assert.equal(custom.promptStats.prefixChars,0);
   assert.equal(custom.prompt,'test private prompt');
   saveSettings({...readSettings(dir),command:defaults.command,prefixMode:'thread'},dir);
   const normal=await run();

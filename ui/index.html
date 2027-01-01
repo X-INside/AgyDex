@@ -51,6 +51,7 @@
     <label class="picker"><svg><use href="#folder"/></svg><select id="project" aria-label="筛选项目"><option value="">全部项目</option></select></label>
     <select id="session" aria-label="筛选会话" hidden><option value="">全部会话</option></select>
     <label class="picker"><svg><use href="#calendar"/></svg><select id="period" aria-label="统计周期"><option value="1">今天</option><option value="7" selected>近 7 天</option><option value="30">近 30 天</option><option value="0">全部时间</option></select></label>
+    <button id="clearBucket" class="link" hidden></button>
     <select id="status" aria-label="按状态筛选" hidden><option value="">全部状态</option><option value="completed">已完成</option><option value="running">执行中</option><option value="blocked">任务受阻</option><option value="other">失败或中止</option></select>
   </div>
 </section>
@@ -67,10 +68,64 @@
       </div>
     </div>
     <div id="chart" hidden>
-      <div class="between"><small id="legend"></small><select id="measure" aria-label="趋势指标"><option value="tokens">总 Token</option><option value="input">输入 Token</option><option value="output">输出 Token</option><option value="calls">调用次数</option></select></div>
+      <div class="between"><small id="legend"></small><select id="measure" aria-label="趋势指标"><option value="tokens">总 Token</option><option value="input">输入 Token</option><option value="output">输出 Token</option><option value="uncached">未缓存输入</option><option value="calls">调用次数</option></select></div>
       <div id="bars"></div>
     </div>
     <div id="usageDetails" hidden></div>
+  </article>
+  <article id="promptUsage" class="analysis" aria-label="主会话 Prompt">
+    <div class="row"><h2>主会话 Prompt</h2><small id="promptCoverage"></small></div>
+    <p id="promptEmpty" class="soft"></p>
+    <div id="promptContent" hidden>
+      <div class="promptOverview" aria-live="polite">
+        <div>
+          <small id="promptCaption"></small>
+          <div class="total"><strong id="promptLength"></strong> 字符</div>
+          <small id="promptRange"></small>
+        </div>
+        <div>
+          <div class="between"><span>正文占发送文本</span><strong id="bodyShare"></strong></div>
+          <div class="usageTrack"><div id="bodyMeter"></div></div>
+          <div class="between usageKey"><span>主会话正文 <b id="bodyCount"></b></span><span>插件前缀 <b id="prefixCount"></b></span></div>
+        </div>
+      </div>
+      <div class="between promptHeader">
+        <h3>每次发送的正文长度<small>（字符）</small></h3>
+        <div class="row">
+          <button class="link" id="promptReset" hidden>查看全部 ×</button>
+          <div id="promptPages" class="row">
+            <button class="icon" id="olderPrompts" aria-label="更早的 Prompt">←</button>
+            <small id="promptPage"></small>
+            <button class="icon" id="newerPrompts" aria-label="更新的 Prompt">→</button>
+          </div>
+        </div>
+      </div>
+      <div id="promptBars" role="group" aria-label="按发送时间查看单次 Prompt 长度"></div>
+      <div class="between promptEstimate" aria-live="polite">
+        <div><div>正文占 CLI 总输入 <small title="正文按每 4 个 ASCII 字符或每 1 个其他字符约合 1 Token 估算。仅比较同时有正文统计和有效输入量的调用。">估算</small></div>
+          <small id="promptBasis"></small></div>
+        <strong id="inputShare"></strong>
+      </div>
+    </div>
+  </article>
+  <article id="distribution" class="analysis" aria-label="用量分布">
+    <nav id="usageGroups" aria-label="用量分组">
+      <button id="byProject" aria-pressed="true">按项目</button>
+      <button id="byModel" aria-pressed="false">按模型与档位</button>
+    </nav>
+    <p id="distributionEmpty" class="soft">所选范围内暂无调用。</p>
+    <table id="usageTable" hidden>
+      <thead><tr><th id="groupLabel">项目</th><th>Token 占比</th><th>总 Token</th><th>调用次数</th><th title="只计算有用量的调用">次均 Token</th><th>输入缓存占比</th></tr></thead>
+      <tbody id="usageRows"></tbody>
+    </table>
+    <button id="moreGroups" class="link" hidden></button>
+  </article>
+  <article id="inputCache" class="analysis" aria-label="输入缓存">
+    <div class="between"><h2>输入缓存</h2><small id="cacheCoverage"></small></div>
+    <div id="cacheContent" hidden>
+      <div class="usageTrack"><div id="cacheMeter"></div></div>
+      <div class="between usageKey"><span>已缓存 <b id="cacheHit"></b></span><span>未缓存 <b id="cacheMiss"></b></span></div>
+    </div>
   </article>
 </section>
 <section id="records">

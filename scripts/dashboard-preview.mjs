@@ -23,7 +23,7 @@ function host({html,initial,previous}) {
       title,project,start,end:running?null:start+41000,status,effort:'max',requested:'max',reason:'verified_session',mode:'exec',
       activity:running?'command_execution':'finishing',model:'gpt-6.3-astra',lastEventAt:start+30000,lane:0,route:'resume',
       plan:running?{done:3,total:5}:undefined,hasTimeline:true,replyAt:running?null:start+38000,
-      tokens:input==null?null:{input,output,cached:0,reasoning:0},commandStats:{succeeded,failed:bad?1:0,unknown:0},
+      tokens:input==null?null:{input,output,cached:Math.floor(input*.8),reasoning:0},commandStats:{succeeded,failed:bad?1:0,unknown:0},
       commands:succeeded+(bad?1:0),timeline:{stages:[{kind:'starting',at:start,end:start+4000},
         {kind:'command_execution',at:start+4000,end:running?null:start+36000,code:bad?1:0},
         ...running?[]:[{kind:'finishing',at:start+38000,end:start+41000}]]}};
@@ -41,6 +41,11 @@ function host({html,initial,previous}) {
   ];
   rows[7].total=90000;
   rows[6].replyAt=null;
+  for(const [i,chars] of [840,1620,465,2380,1280,710].entries()) {
+    rows[i].promptStats={chars,prefixChars:i%3?0:156,estimatedTokens:Math.ceil(chars*.62)};
+  }
+  rows[3].effort='high';
+  rows[6].tokens.cached=null;
   const settings={...initial,revision:'0'};
   const config={settings,defaults:{...settings},models:[{model:settings.model,levels:['xhigh','max']}]};
   const projects=['AgyDex','Checkout',long].map((name,i)=>({name,roots:['C:/Projects/'+name],id:i+'',enabled:!i,revision:'test'}));
@@ -52,12 +57,33 @@ function host({html,initial,previous}) {
     theme:theme=>panel.contentWindow.postMessage({jsonrpc:'2.0',method:'ui/notifications/host-context-changed',params:{theme}},'*'),
     palette:variables=>panel.contentWindow.postMessage({jsonrpc:'2.0',method:'ui/notifications/host-context-changed',params:{styles:{variables}}},'*'),
     load:value=>{rows=value;},
+    analysis:()=>{
+      const names=['AgyDex','Research Lab','Web Studio','Notes','Playground','Sandbox'];
+      rows=Array.from({length:25},(_,i)=>{
+        const p=[0,1,2,0,3,1,0,2,4,1,0,5][i%12];
+        const chars=[1480,1830,650,930,3960,1140,710,1280,2380,465,1620,840][i%12];
+        const input=14500000-Math.floor(i/4)*1800000-p*500000;
+        const r=row(i+1,names[p]+' · '+(i+1),names[p],Math.floor(i/4),input,34000+i*1200);
+        r.start-=i%4*3600000;
+        r.end=r.start+1220000+15000*i;
+        r.promptStats={chars,prefixChars:i%3===2?156:0,estimatedTokens:Math.ceil(chars*.55)};
+        r.tokens.cached=Math.round(input*(.92-p*.06));
+        return r;
+      });
+    },
     active:()=>{rows[0].plan.done=4;changes=[rows[0]];},
     returned:()=>{Object.assign(rows[0],{replyAt:now-1000,activity:'finishing'});changes=[rows[0]];},
     finished:()=>{rows[0]=row(1,'AgyDex · Hot Update','AgyDex',0,1200,80);changes=[rows[0]];},
-    queue:(reason='resource',project=long)=>{queue=[{id:'12345678-1111-4111-8111-111111111111',project,queuedAt:now-23000,queueReason:reason}];},
+    queue:(reason='resource',project=long)=>{queue=[{id:'12345678-1111-4111-8111-111111111111',project,
+      title:'核对安装包',queuedAt:now-23000,queueReason:reason}];},
+    paired:(alias='检查会话卡片')=>{
+      window.fixture.queue('resource','AgyDex');
+      queue.push({id:'98765432-1111-4111-8111-111111111111',project:'AgyDex',title:'原始名称',alias,
+        queuedAt:now-14000,queueReason:'capacity'});
+      if(!alias) delete queue[1].title;
+    },
     promote:()=>{
-      const next=row(0,'新加入的任务',queue[0].project,0,null,null,'running',9);
+      const next=row(0,queue[0].title,queue[0].project,0,null,null,'running',9);
       next.id=queue[0].id;
       next.queuedAt=queue[0].queuedAt;
       queue=[];
@@ -384,6 +410,39 @@ try {
   await click('#usageInfo');
   assert.match(await loc('#usageDetails').innerText(),/1 次仅总数/);
   await click('#usageInfo');
+  const beforeAnalysis=await reads();
+  assert.equal(await loc('#promptBars button').count(),6);
+  assert.equal(await loc('#promptLength').innerText(),'1,216');
+  assert.equal(await loc('#bodyShare').innerText(),'95.9%');
+  assert.match(await loc('#promptBasis').innerText(),/5 次有输入明细/);
+  assert.match(await loc('#cacheCoverage').innerText(),/5 \/ 8 .*80%/);
+  await click('#promptBars button');
+  assert.equal(await loc('#promptLength').innerText(),'710');
+  assert.equal(await loc('#bodyShare').innerText(),'100%');
+  await click('#refresh');
+  await loc('#refresh:enabled').waitFor();
+  assert.equal(await loc('#promptLength').innerText(),'710');
+  await click('#promptReset');
+  await click('#byModel');
+  assert.equal(await loc('#usageRows tr').count(),2);
+  await click('#byProject');
+  await loc('#usageRows button').filter({hasText:'Checkout'}).click();
+  assert.equal(await loc('#project').inputValue(),'Checkout');
+  assert.equal(await loc('#byModel').getAttribute('aria-pressed'),'true');
+  assert.equal(await loc('#promptBars button').count(),2);
+  await click('#byProject');
+  assert.equal(await loc('#project').inputValue(),'');
+  await loc('#bars button').nth(4).click();
+  assert.equal(await loc('#calls').innerText(),'1 次');
+  assert.ok(await loc('#promptEmpty').isVisible());
+  assert.ok(await loc('#cacheContent').isHidden());
+  assert.equal(await loc('#usageRows tr').count(),1);
+  await choose('#measure','uncached');
+  assert.match(await loc('#legend').innerText(),/未提供/);
+  await click('#clearBucket');
+  assert.equal(await loc('#calls').innerText(),'8 次');
+  await choose('#measure','tokens');
+  assert.deepEqual(await reads(),beforeAnalysis);
   for(const theme of ['light','dark']){
     await page.evaluate(t=>window.fixture.theme(t),theme);
     await loc('html[data-theme="'+theme+'"]').waitFor();
@@ -565,8 +624,27 @@ try {
   const queueTab=name=>queuedCard.locator('button[aria-controls$="-'+name+'"]');
   const queuePane=name=>queuedCard.locator('[data-pane="'+name+'"]');
   const beforeQueue=await reads();
+  await page.evaluate(()=>window.fixture.paired());
+  const otherQueued=loc('#tasks [data-call^="98765432"]');
+  await otherQueued.locator('summary b').filter({hasText:'检查会话卡片'}).waitFor();
+  assert.deepEqual(await loc('.queued summary b').allTextContents(),['核对安装包','检查会话卡片']);
+  assert.equal(await loc('.queued .taskMeta').filter({hasText:'AgyDex'}).count(),2);
+  await check('same project, different conversations');
+  await loc('#quota').blur();
+  await setWidth(400);
+  await shot('queue-session-names');
+  await setWidth(320);
+  await page.evaluate(()=>window.fixture.paired('核对安装包'));
+  await otherQueued.locator('.taskMeta').filter({hasText:'#98765432'}).waitFor();
+  assert.match(await queuedCard.locator('.taskMeta').innerText(),/#12345678/);
+  await check('same project, same name');
+  await shot('queue-duplicate-names');
+  await page.evaluate(()=>window.fixture.paired(''));
+  await otherQueued.locator('summary b').filter({hasText:'未识别会话'}).waitFor();
+  assert.match(await otherQueued.locator('.taskMeta').innerText(),/#98765432/);
+  assert.deepEqual(await reads(),beforeQueue);
   await page.evaluate(()=>window.fixture.queue());
-  await loc('.queued').waitFor();
+  await otherQueued.waitFor({state:'detached'});
   await check('queue');
   await click('.queued summary');
   await queuePane('progress').filter({hasText:'写入范围'}).waitFor();
@@ -578,6 +656,7 @@ try {
   assert.match(await queuePane('steps').innerText(),/排队中/);
   assert.equal(await queuePane('steps').locator('[data-since]').innerText(),'23 秒');
   await queueTab('facts').click();
+  assert.match(await queuePane('facts').innerText(),/核对安装包/);
   assert.match(await queuePane('facts').innerText(),/ExampleProject/);
   assert.match(await queuePane('facts').innerText(),/#12345678/);
   await queueTab('answer').click();
@@ -626,6 +705,41 @@ try {
     await check('period '+period);
     if(period==='30')await shot('month-narrow');
   }
+  await click('#clearBucket');
+  const readsBeforePaging=await reads();
+  await page.evaluate(()=>{
+    window.fixture.analysis();
+    window.fixture.settings.followTheme=true;
+    window.fixture.palette({'--color-background-primary':'#ffffff','--color-text-primary':'#171b21',
+      '--color-text-secondary':'#535a64','--color-border-tertiary':'#e5e7ea','--color-text-info':'#205e97'});
+  });
+  await click('#refresh');
+  await loc('#refresh:enabled').waitFor();
+  await setWidth(1136);
+  assert.equal(await loc('body').evaluate(b=>getComputedStyle(b).backgroundColor),'rgb(255, 255, 255)');
+  assert.equal(await loc('#promptBars button').count(),12);
+  assert.equal(await loc('#promptPage').innerText(),'3 / 3');
+  assert.equal(await loc('#usageRows tr').count(),5);
+  await shot('usage-analysis');
+  await click('#moreGroups');
+  assert.equal(await loc('#usageRows tr').count(),6);
+  await click('#moreGroups');
+  await click('#olderPrompts');
+  await click('#olderPrompts');
+  assert.equal(await loc('#promptBars button').count(),1);
+  assert.equal(await loc('#promptPage').innerText(),'1 / 3');
+  await click('#newerPrompts');
+  await click('#newerPrompts');
+  await loc('#promptBars button').nth(7).click();
+  assert.equal(await loc('#promptLength').innerText(),'3,960');
+  await loc('#promptBars button').nth(7).evaluate(el=>el.blur());
+  await shot('usage-one-prompt');
+  for(const width of [800,641,640,480,400,355,320]){
+    await setWidth(width);
+    await check('prompt bars '+width);
+    if(width===400)await shot('usage-analysis-narrow');
+  }
+  assert.deepEqual(await reads(),readsBeforePaging);
   await page.evaluate(()=>{window.fixture.quota({limits:[]});window.fixture.load([]);});
   await click('#refresh');
   await loc('#coverage').filter({hasText:'暂无记录'}).waitFor();
@@ -677,6 +791,8 @@ try {
     await liveTab('steps').click();
     await page.evaluate(()=>window.fixture.queue('resource','AgyDex'));
     await click('.queued summary');
+    const queuedName=await queuedCard.locator('summary b').innerText();
+    assert.equal(queuedName,'核对安装包');
     await queuePane('progress').filter({hasText:'写入范围'}).waitFor();
     await setWidth(400);
     await shot('queued-card-narrow');
@@ -687,6 +803,7 @@ try {
     await queueTab('instruction').focus();
     await page.evaluate(()=>window.fixture.promote());
     await queuedCard.locator('.badge').filter({hasText:'执行中'}).waitFor();
+    assert.equal(await queuedCard.locator('summary b').innerText(),queuedName);
     assert.ok(await queuedCard.evaluate(el=>el===window.beforePromotion));
     assert.ok(await queueTab('instruction').evaluate(el=>el===document.activeElement));
     assert.match(await queuePane('instruction').innerText(),/原始指令 12345678/);

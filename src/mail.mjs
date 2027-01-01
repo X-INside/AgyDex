@@ -58,6 +58,24 @@ export function savedReply(id,viewKey) {
   if(row?.result)return unseal(dir,id+':result',row.result);
 }
 
+// submit() records the verified child caller, or the root for a direct call.
+// Older requests can already be waiting when the dashboard is hot-updated.
+// Never open the encrypted input or result to label a row.
+export function queueRecipients(queue) {
+  if(!queue?.length||!fs.existsSync(database(dir))) return new Map();
+  try {
+    return store(db=>{
+      const lookup=db.prepare('SELECT recipient FROM mail WHERE id=? AND domain=?');
+      const recipients=new Map();
+      for(const {id} of queue) {
+        const hash=lookup.get(id,domain)?.recipient;
+        if(typeof hash==='string'&&/^[a-f0-9]{64}$/.test(hash)) recipients.set(id,hash);
+      }
+      return recipients;
+    },true);
+  } catch {return new Map();} // Older schedulers may have no mail table.
+}
+
 // Explicit dashboard reads never claim a delivery or change retention. The
 // authenticated input is the authority for project identity, not the display
 // name in usage history. Only read the result blob for the Result tab.

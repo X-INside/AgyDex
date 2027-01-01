@@ -40,6 +40,7 @@ export function activityOnly(rows,delta) {
     return old&&r.status==='running'&&r.start===old.start&&r.session===old.session&&
       sessionName(r)===sessionName(old)&&callerName(r)===callerName(old)&&callerSource(r)===callerSource(old)&&
       r.title===old.title&&r.alias===old.alias&&r.source===old.source&&
-      !old.tokens&&!r.tokens&&old.total===r.total;
+      !old.tokens&&!r.tokens&&old.total===r.total&&
+      JSON.stringify(old.promptStats)===JSON.stringify(r.promptStats);
   });
 }

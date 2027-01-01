@@ -18,6 +18,8 @@ import {once} from 'node:events';
 import {promisify} from 'node:util';
 import {describe} from '../src/releases.mjs';
 import {transaction,alive} from '../src/ledger.mjs';
+import {saveAlias} from '../src/sessions.mjs';
+import {callerName} from '../ui/sessions.mjs';
 
 const plugin=fileURLToPath(new URL('../',import.meta.url));
 const worker=new URL('./queue-worker.mjs',import.meta.url).href;
@@ -95,7 +97,8 @@ async function setup(t,maxConcurrent=3,installed=false) {
     clients.push(client);
     const call=(name,args={},signal)=>client.callTool({name,arguments:args},undefined,{signal,timeout:13000});
     const signed=(mode,args,conversation=session)=>({...args,...hookResult({hookEventName:'PreToolUse',workspacePaths:[project],
-      rootConversationId:conversation,conversationId:conversation,projectId:id,toolCall:{name:'mcp_agydex_agydex_codex_'+mode,args}},dir).overwrite});
+      rootConversationId:conversation.root??conversation,conversationId:conversation.child??conversation,
+      projectId:id,toolCall:{name:'mcp_agydex_agydex_codex_'+mode,args}},dir).overwrite});
     const stats=async(view,since)=>(await call('agydex_stats',{view,since})).structuredContent;
     const enable=async enabled=>{
       const [p]=(await stats('projects')).projects;
@@ -383,6 +386,53 @@ test('global capacity, queue cancellation, live changes to limits and revocation
   assert.ok(!exists('cancelled.started')&&!exists('never.started'));
   await until(async()=>(await a.stats('history')).rows.every(r=>r.end),'CLI exits');
   assert.equal((await b.stats('history')).rows.length,2);
+});
+
+test('same-project queue resolves the actual caller across clients without exposing requests or counting waiting calls',async t=>{
+  const {a,open,dir,session,start,openGate,limit}=await setup(t,1);
+  const other=await open(),child=randomUUID(),direct=randomUUID();
+  const folder=path.resolve(dir,'../../antigravity');
+  fs.mkdirSync(folder,{recursive:true});
+  const {DatabaseSync}=process.getBuiltinModule('node:sqlite');
+  const db=new DatabaseSync(path.join(folder,'conversation_summaries.db'));
+  try {
+    db.exec('CREATE TABLE conversation_summaries (conversation_id text primary key,title text,preview text)');
+    const add=db.prepare('INSERT INTO conversation_summaries VALUES (?,?,?)');
+    add.run(session,'运行中的主会话','hidden');
+    add.run(child,'检查任务卡片','hidden');
+    add.run(direct,'验证热更新','hidden');
+    const leader=await a.launch({name:'leader',gate:'release'},[]);
+    await start('leader');
+    const initial=await a.stats('history','');
+    const first=await other.launch({name:'private-first',gate:'release'},[],{root:session,child});
+    await other.status(first,'queued');
+    const second=await other.launch({name:'private-second',gate:'release'},[],direct);
+    await other.status(second,'queued');
+    const activity=await a.stats('activity',initial.stamp);
+    const queue=activity.queue;
+    assert.equal(queue.length,2);
+    assert.equal(queue[0].project,queue[1].project);
+    assert.deepEqual(queue.map(callerName),['检查任务卡片','验证热更新']);
+    assert.equal((await a.stats('history')).rows.length,1);
+    for(const id of [child,direct,session]) {
+      assert.ok(!JSON.stringify(queue).includes(id));
+      assert.ok(!JSON.stringify(queue).includes(digest(id)));
+    }
+    assert.doesNotMatch(JSON.stringify(queue),/private-|hidden|prompt|recipient/);
+    saveAlias({session:digest(direct).slice(0,16),previous:'',alias:'新版验收'},dir);
+    const renamed=await a.stats('activity',activity.stamp);
+    assert.deepEqual(renamed.queue.map(callerName),['检查任务卡片','新版验收']);
+    limit(3);
+    await Promise.all([start('private-first'),start('private-second')]);
+    const running=await a.stats('history','');
+    assert.equal(running.queue.length,0);
+    for(const job of renamed.queue) assert.equal(callerName(running.rows.find(r=>r.id===job.id)),callerName(job));
+    openGate('release');
+    for(const job of [leader,first,second]) assert.ok(!(await job.result).isError);
+  } finally {
+    openGate('release');
+    db.close();
+  }
 });
 
 test('each answer remains separate and command failures stay in card details',async t=>{

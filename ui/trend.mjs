@@ -28,6 +28,6 @@ export function trendBuckets(records,days,measure,now=new Date()) {
     const values=rows.map(measure).filter(v=>v!=null);
     const value=rows.length&&!values.length?null:values.reduce((a,b)=>a+b,0);
     const tick=hourly?key.slice(0,2)+'时':monthly?key.slice(2):key.slice(5);
-    return {key,tick,value,missing:rows.length-values.length};
+    return {key,tick,value,missing:rows.length-values.length,rows};
   });
 }

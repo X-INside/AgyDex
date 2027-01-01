@@ -3,7 +3,7 @@ import path from 'node:path';
 import {registerAppResource,registerAppTool,RESOURCE_MIME_TYPE} from '@modelcontextprotocol/ext-apps/server';
 import {z} from 'zod';
 import {createHistoryReader} from './usage.mjs';
-import {dashboardText} from './mail.mjs';
+import {dashboardText,queueRecipients} from './mail.mjs';
 import {queuedTasks} from './scheduler.mjs';
 import {aliasInput,saveAlias} from './sessions.mjs';
 import {queryQuota} from './quota.mjs';
@@ -93,9 +93,9 @@ export function dashboard(server,updateTool,cardClient) {
       // opposite order so a task starting mid-poll can overlap, never vanish.
       const activity=view==='activity';
       const queue=activity||since!==undefined?queuedTasks():undefined;
-      const snapshot=usage({since,activity,force:!activity&&!since});
+      const snapshot=usage({since,activity,force:!activity&&!since,queue,recipients:queueRecipients(queue)});
       if(!queue) return result({rows:snapshot.rows,skipped:snapshot.skipped});
-      return result({...snapshot,queue});
+      return result(snapshot);
     }
     if(view==='projects') return result({projects:projects()});
     if(view==='settings') return result(editor(readSettings()));

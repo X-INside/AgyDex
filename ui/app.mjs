@@ -7,6 +7,8 @@ import {groupSessions,sessionName,sessionKey,sourceLabel,callerName,callerSource
 import {clockTime,commandSummary,reminders,displayTimeline,replyStatus} from './timeline.mjs';
 import {trendBuckets} from './trend.mjs';
 import {tokenAmount} from './token-count.mjs';
+import {token,uncached,summarize} from './usage-analysis.mjs';
+import {usageView} from './usage-view.mjs';
 import {taskStatus,queueLabels,routeLabel} from './outcome.mjs';
 import {replaceDashboard} from './reload.mjs';
 
@@ -37,8 +39,7 @@ function duration(t) {
 const statuses={completed:'已完成',running:'执行中',blocked:'任务受阻',failed:'失败',cancelled:'已取消',timeout:'超时',interrupted:'中断'};
 const reasons={max_locked:'已锁定 max',possible_continuation:'可能是先前任务的延续',unverified_context:'缺少可验证的会话信息',independence_unconfirmed:'无法确认是独立任务',confirmed_independent:'已确认独立任务',verified_session:'按主会话识别',fixed_effort:'用户固定档位',per_call:'本次独立选择'};
 const activities={starting:'正在启动',working:'执行中',command_execution:'运行命令',file_change:'修改文件',mcp_tool_call:'调用工具',web_search:'搜索网页',finishing:'正在收尾'};
-const token=r=>r.tokens?r.tokens.input+r.tokens.output:r.total??null;
-const measures={tokens:token,input:r=>r.tokens?.input??null,output:r=>r.tokens?.output??null};
+const measures={tokens:token,input:r=>r.tokens?.input??null,output:r=>r.tokens?.output??null,uncached};
 function sum(rows,fn) {
   const values=rows.map(fn).filter(n=>n!=null);
   return values.length?values.reduce((a,b)=>a+b,0):null;
@@ -179,6 +180,7 @@ function setTab(next,readEditor=true) {
   $('secondary').hidden=!admin;
   for(const id of ['access','policy','settings','usage']) $(id).hidden=tab!==id;
   $('scope').hidden=admin;
+  $('clearBucket').hidden=true;
   $('records').hidden=!home&&!history;
   if($('records').hidden) $('log').replaceChildren();
   if(!home) $('tasks').replaceChildren();
@@ -226,19 +228,32 @@ async function refreshQuota() {
   try {quota(await read('account').catch(()=>({})));} finally {$('refreshQuota').disabled=false;}
 }
 
+let bucket='';
+$('clearBucket').onclick=()=>{bucket='';draw();};
 function plot(records) {
   $('chart').hidden=!records.length;
-  if(!records.length) return;
+  if(!records.length) {
+    bucket='';
+    $('clearBucket').hidden=true;
+    return records;
+  }
   const mode=$('measure').value;
   const data=trendBuckets(records,days,mode==='calls'?()=>1:measures[mode]);
   const max=Math.max(1,...data.map(d=>d.value||0));
   const scale=mode==='calls'?1:max>=1e8?1e8:max>=1e4?1e4:1;
   const unit=scale===1?'':scale===1e8?'亿':'万';
-  const label={tokens:'总 Token',input:'输入 Token',output:'输出 Token',calls:'调用次数'}[mode];
+  const label=$('measure').selectedOptions[0].text;
   const caption=days===1?'每 4 小时':days===0&&data[0].key.length===7?'每月趋势':'每日趋势';
   const legend=caption+(unit?'（'+unit+'）':'');
   const bars=$('bars');
-  const selected=bars.querySelector('[aria-pressed=true]')?.dataset.key;
+  const selected=data.find(d=>d.key===bucket);
+  if(!selected) bucket='';
+  $('clearBucket').hidden=!selected;
+  if(selected) {
+    put('clearBucket',bucket+' ×');
+    $('clearBucket').setAttribute('aria-label','清除时段筛选 '+bucket);
+  }
+  const focus=bars.contains(document.activeElement)?document.activeElement.dataset.key:null;
   const dense=data.length>7;
   bars.classList.toggle('dense',dense);
   put('legend',legend);
@@ -249,16 +264,14 @@ function plot(records) {
     b.setAttribute('aria-label',desc);
     b.dataset.key=key;
     b.title=desc;
-    b.setAttribute('aria-pressed',String(key===selected));
+    b.setAttribute('aria-pressed',String(key===bucket));
     b.dataset.text=text;
-    if(key===selected) put('legend',text);
+    if(key===bucket) put('legend',text);
     b.onfocus=b.onmouseenter=()=>put('legend',text);
     b.onblur=b.onmouseleave=()=>put('legend',bars.querySelector('[aria-pressed=true]')?.dataset.text||legend);
     b.onclick=()=>{
-      const active=b.getAttribute('aria-pressed')!=='true';
-      bars.querySelector('[aria-pressed=true]')?.setAttribute('aria-pressed','false');
-      b.setAttribute('aria-pressed',String(active));
-      put('legend',active?text:legend);
+      bucket=bucket===key?'':key;
+      draw();
     };
     const value=n==null?'—':!n?'':n/scale<0.01?'&lt;0.01':String(Number((n/scale).toFixed(n/scale<100?2:0)));
     b.innerHTML='<span class="well"><span class="bar" style="height:'+(n?Math.max(3,n/max*96):0)+'%"><span>'+value+'</span></span></span>'+
@@ -277,6 +290,8 @@ function plot(records) {
     }
     bars.append(axis);
   }
+  if(focus) [...bars.children].find(b=>b.dataset.key===focus)?.focus({preventScroll:true});
+  return selected?.rows??records;
 }
 
 function elapsed(ms) {
@@ -304,22 +319,23 @@ function activityTime(r) {
   if(!r.hasTimeline) return '';
   return r.lastEventAt?'最近活动 '+clockTime(r.lastEventAt):'等待首个事件';
 }
-function taskHeader(r) {
+function taskHeader(r,duplicateName) {
   const queued=r.status==='queued',running=r.status==='running';
   const start=queued?r.queuedAt:r.start;
-  const name=queued?r.project:callerName(r);
+  const name=callerName(r);
   const state=queued?queueLabels[r.queueReason]||'排队中':replyStatus(r)||statuses[r.status];
   const time=queued||running?'<time data-since="'+start+'" data-compact></time>':
     '<time>'+elapsed(r.end==null?null:r.end-start)+'</time>';
-  const meta=queued?clockTime(start)+' 加入队列':
-    [r.project,r.model,r.effort?.toUpperCase(),counts.get(r.session)>1?callLabel(r):''].filter(Boolean).join(' · ');
+  const identify=duplicateName||!(r.alias||r.title||r.displayName);
+  const meta=queued?[r.project,clockTime(start)+' 加入队列',identify?'#'+r.id.slice(0,8):'']:
+    [r.project,r.model,r.effort?.toUpperCase(),counts.get(r.session)>1?callLabel(r):''];
   const plan=running&&r.plan?'<progress aria-label="计划步骤" value="'+r.plan.done+'" max="'+r.plan.total+'"></progress>'+
     '<span>'+r.plan.done+' / '+r.plan.total+'</span>':'';
   const activity=activities[r.activity]||'执行中';
   const stage=running&&activity!==state?icon('terminal')+'<span>'+esc(activity)+'</span>':'';
   return icon(queued?'waiting':'brand')+'<b>'+esc(name)+'</b>'+
     '<span class="badge">'+esc(state)+'</span>'+time+icon('down')+
-    '<span class="taskMeta">'+esc(meta)+'</span>'+
+    '<span class="taskMeta">'+esc(meta.filter(Boolean).join(' · '))+'</span>'+
     (stage||plan?'<span class="taskStats">'+stage+plan+'</span>':'');
 }
 function drawTasks() {
@@ -330,6 +346,12 @@ function drawTasks() {
   const visible=rows.filter(r=>r.status==='running'||existing.get(r.id)?.querySelector('[data-call][open]'));
   const shown=new Set(visible.map(r=>r.id));
   const items=[...visible,...queue.filter(r=>!shown.has(r.id))];
+  const names=new Set(),duplicates=new Set();
+  for(const r of items) {
+    const name=callerName(r);
+    if(names.has(name)) duplicates.add(name);
+    names.add(name);
+  }
   $('active').hidden=!items.length;
   const next=items.map(r=>{
     let task=existing.get(r.id);
@@ -345,7 +367,7 @@ function drawTasks() {
     const detail=task.firstElementChild;
     task.classList.toggle('queued',r.status==='queued');
     task.dataset.status=r.status;
-    detail.querySelector('summary').innerHTML=taskHeader(r);
+    detail.querySelector('summary').innerHTML=taskHeader(r,duplicates.has(callerName(r)));
     task.querySelector('.callFacts').innerHTML=callFacts(r,true);
     controllers.get(detail)?.update(r);
     return task;
@@ -388,11 +410,14 @@ function putTokenAmount(id,count) {
   if(id==='tokens') put('unit',(unit?unit+' ':'')+'Token');
   el.title=count==null?'':number(count)+' Token';
 }
-function drawTotals(selected) {
-  const n=selected.length;
-  const measured=selected.filter(r=>token(r)!=null).length;
-  const split=selected.filter(r=>r.tokens).length;
-  const total=sum(selected,token),input=sum(selected,measures.input),output=sum(selected,measures.output);
+const drawAnalysis=usageView({$,put,number,esc,date,icon,selectProject:value=>{
+  $('project').value=projects.usage=value;
+  draw();
+}});
+function drawTotals(records) {
+  const selected=plot(records);
+  const stats=summarize(selected);
+  const {calls:n,measured,split,total,input,output,elapsed}=stats;
   putTokenAmount('tokens',total);
   put('coverage',!loaded?'正在读取…':!n?'暂无记录':measured+' / '+n+' 次有用量');
   put('usageDetails','总计 '+number(total)+' Token　输入 '+number(input)+'（含缓存）　输出 '+number(output)+
@@ -400,8 +425,8 @@ function drawTotals(selected) {
   put('calls',loaded?number(n)+' 次':'—');
   putTokenAmount('input',input);
   putTokenAmount('output',output);
-  put('duration',duration(sum(selected,r=>r.end?r.end-r.start:null)));
-  plot(selected);
+  put('duration',duration(elapsed));
+  drawAnalysis(selected,stats,{project:$('project').value,days,bucket});
 }
 const cells=values=>values.map(v=>'<span>'+esc(v)+'</span>').join('');
 function diagnostics(r,inTask=false) {
@@ -490,7 +515,7 @@ function callKind(r) {
 }
 function callFacts(r,inTask=false) {
   if(r.status==='queued') return '<div class="breakdown">'+
-    cells([r.project,'#'+r.id.slice(0,8),queueLabels[r.queueReason]||'排队中',clockTime(r.queuedAt)+' 加入队列'])+
+    cells([callerSource(r)+' · '+callerName(r),r.project,'#'+r.id.slice(0,8),queueLabels[r.queueReason]||'排队中',clockTime(r.queuedAt)+' 加入队列'])+
     '<span>已等待 <time data-since="'+r.queuedAt+'">'+duration(Date.now()-r.queuedAt)+'</time></span></div>';
   const t=r.tokens;
   return '<div class="breakdown">'+cells([
@@ -920,7 +945,10 @@ function setDays(n) {
   periods[tab]=n;
   $('period').value=String(days);
 }
-$('period').onchange=()=>{setDays(Number($('period').value));draw();};
+$('period').onchange=()=>{
+  if(tab==='usage') bucket='';
+  setDays(Number($('period').value));draw();
+};
 $('refreshQuota').onclick=refreshQuota;
 $('usageInfo').onclick=()=>{
   $('usageDetails').hidden=!$('usageDetails').hidden;

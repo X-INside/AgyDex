@@ -253,7 +253,7 @@ AgyDex opens on 任务 (Tasks). Select 全部调用 (All calls) to open the call
 | Dashboard tab | Purpose |
 | --- | --- |
 | 任务 | See running and queued tasks across projects. The live section hides when idle. Switch between recent calls and conversations below. |
-| 用量 | Filter input and output tokens, call counts, elapsed time and trends by date and project. |
+| 用量 | View trends, main conversation prompt lengths, usage by project or model, and cached input. |
 | 全部调用 | Filter by project, conversation, date and status. Expand calls to inspect the model, duration, tokens and effort. |
 | 设置 → 项目权限 | Enable or disable delegation for each local Antigravity project. |
 | 设置 → 运行策略 | Check the CLI version, path and login status. Choose the model, reasoning effort and thread policy. |
@@ -261,7 +261,7 @@ AgyDex opens on 任务 (Tasks). Select 全部调用 (All calls) to open the call
 
 运行环境 shows the detected CLI version. Expand CLI 路径 to see how AgyDex located the CLI and its full path. Automatic detection works for most installations. To choose among multiple installations, set `codexPath` in `~/.gemini/config/agydex.json` to the absolute path of the executable. Antigravity uses the fixed MCP tool name `codex_exec` for background delegations.
 
-任务 (Tasks) and 用量 (Usage) keep separate filters. Usage shows totals and trends only. To inspect individual calls, select 全部调用 (All calls) on the Tasks tab. The history inherits the project and date filters from Tasks. The dashboard uses the colors and fonts supplied by Antigravity when available. To lock the panel to a light or dark theme, open 设置 → 插件设置.
+任务 (Tasks) and 用量 (Usage) keep separate filters. To inspect individual calls, select 全部调用 (All calls) on the Tasks tab. The history inherits the project and date filters from Tasks. The dashboard uses the colors and fonts supplied by Antigravity when available. To lock the panel to a light or dark theme, open 设置 → 插件设置.
 
 **Live tasks** · Click a queued or running task to expand or collapse its card in place. While queued, 进展 (Progress) explains the wait and 时间线 (Timeline) shows when the task entered the queue and how long it has waited. Select Prompt to read or copy the original instruction. When execution starts, the card stays open on the selected tab and keeps any displayed prompt. Refreshes preserve project and date filters. An open card stays in place after completion until you collapse it or leave Tasks. A progress bar appears only when the CLI emits structured plan steps with completion states. It counts finished steps in the current plan, which can change. Progress tracking leaves the prompt untouched and makes no requests to the model.
 
@@ -275,7 +275,7 @@ The dashboard reads the reply or prompt only when you select 结果 or Prompt. A
 
 **Conversations** · Calls from a verified root conversation share a group. Expand a card or history row to see which thread was selected and how. For resume and fork, AgyDex subtracts the previous usage snapshot from the CLI's cumulative counters. Each execution counts once, even if a record is copied. Older and unidentified calls still count toward totals.
 
-**Caller names** · Active tasks and recent calls show the Antigravity conversation that invoked Codex. A child call shows its own name and lists the root in its details. Grouping and conversation effort still use the root. Older records with only a root ID show the root name. Set a local alias in 调用记录 to override the name, then clear and save it to restore the original.
+**Caller names** · Queued tasks, running tasks and recent calls show the Antigravity conversation that invoked Codex. Queued cards show the project and queue entry time underneath, with a short task ID for duplicate or missing names. A child call shows its own name and lists the root in its details. Grouping and conversation effort still use the root. Older records with only a root ID show the root name. Set a local alias in 调用记录 to override the name, then clear and save it to restore the original.
 
 The dashboard checks both local Antigravity indices. Without a title or alias, it follows the display convention of `agy conversations list` and uses up to 60 characters from the matching preview. This may include part of the opening message. Names update when the host sets or changes the title. Untitled and unidentified conversations have separate labels.
 
@@ -287,7 +287,11 @@ Save an empty prefix to turn it off. Existing threads keep their history. 恢复
 
 The [command editor](src/settings.mjs) takes one `codex exec` command with exactly one `--model {model}` and one `--effort {effort}`. Arguments are passed directly without a shell. Changes apply to subsequent calls.
 
-The usage tab uses exact counts for small values and scales larger ones by 10,000 (万) or 100 million (亿). Click the info button for exact totals and coverage, or select a bar for its interval. Input includes cached tokens. Total equals input plus output. Older records with only a total still count toward the sum. A dash means the breakdown is unavailable. Account quota covers all clients and prioritizes the weekly window. Click the top-right indicator to check the reset time or refresh the quota.
+The usage tab uses exact counts for small values and scales larger ones by 10,000 (万) or 100 million (亿). Click the info button for exact totals and coverage. Select a trend bar to filter the page to its interval, and select it again to clear the filter. Input includes cached tokens. Total equals input plus output. Older records with only a total still count toward the sum. A dash means the breakdown is unavailable. Account quota covers all clients and prioritizes the weekly window. Click the top-right indicator to check the reset time or refresh the quota.
+
+- **Main conversation prompts** · Only direct calls from an identified main conversation qualify. At send time AgyDex counts Unicode code points in the task and the prefix actually sent, including whitespace and line breaks. Usage files gain only numbers. The dashboard never reads old prompts to backfill counts. Select a bar to inspect one call. Paging leaves the aggregate unchanged.
+- **Prompt shares** · The text share divides task characters by task plus prefix characters. The estimated input share uses only calls with both prompt counts and positive CLI input. The estimate counts roughly one token per four ASCII characters and one per other character. Do not use it for billing or quota accounting.
+- **Distribution and cache** · Select a project to compare models and actual reasoning efforts. 按项目 returns to all projects. Per-call averages use only measured calls. The cached fraction divides cached tokens by input tokens for calls with valid cache data. Choose 未缓存输入 to plot uncached input.
 
 By default, AgyDex appends `--json` and reads the reply and usage directly from CLI events without creating a temporary reply file. Once a complete message marked `final_answer` is followed by a successful `turn.completed`, AgyDex returns the reply through the original `codex_exec` call. The card header stops timing at handoff. Expand the timeline to see background cleanup and total process time. Antigravity schedules delivery to the main model separately.
 
