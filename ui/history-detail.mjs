@@ -1,5 +1,5 @@
 import {taskTabs,copyControl,progressStream} from './task-detail.mjs';
-import {routeLabel} from './outcome.mjs';
+import {queueHint,routeLabel} from './outcome.mjs';
 import {clockTime,replyStatus} from './timeline.mjs';
 
 // One controller per call, independent of the order of rows or sessions.
@@ -29,13 +29,21 @@ export function historyDetail(detail,template,read,showTrace) {
     panels.answer.textContent=panels.instruction.textContent='';
   }
   function progress(data) {
+    const summary=get('.detailSummary');
+    summary.hidden=row.status==='queued';
+    if(row.status==='queued') return stream(row,queueHint(row.queueReason));
     const state=replyStatus(row)||row.status;
     const hint={completed:'任务已完成。',failed:'执行失败。',cancelled:'任务已取消。',blocked:'任务受阻。',timeout:'任务已超时。',interrupted:'任务中断。'}[state]||state;
     stream({...row,feed:data?.feed},hint);
     const tokens=row.tokens?row.tokens.input+row.tokens.output:row.total;
     const meta=inTask?[row.lastEventAt?'最近活动 '+clockTime(row.lastEventAt):clockTime(row.start)+' 开始']:[row.model,row.effort?.toUpperCase()];
-    get('.detailSummary').textContent=[...meta,routeLabel(row),
+    summary.textContent=[...meta,routeLabel(row),
       tokens!=null?tokens.toLocaleString('en-US')+' Token':''].filter(Boolean).join(' · ');
+  }
+  function replyHint() {
+    if(row.status==='queued') return '任务正在排队，回传后可点击「结果」查看。';
+    if(row.status==='running'&&row.replyAt==null) return '任务仍在执行，回传后可点击「结果」查看。';
+    return (row.replyAt!=null?'回复已回传':'任务已结束')+'，点击「结果」查看。';
   }
   async function render(name,clicked) {
     clearText();
@@ -45,14 +53,15 @@ export function historyDetail(detail,template,read,showTrace) {
     const privateTab=name==='answer'||name==='instruction';
     key.hidden=privateTab;
     if(name==='steps') {
-      if(row.hasTimeline) await showTrace(detail);
+      if(row.status==='queued'||row.hasTimeline) await showTrace(detail,row);
       else panels.steps.textContent='此调用没有记录时间线。';
       return;
     }
     if(name==='facts') return;
     if(name==='progress') {
+      if(row.status==='queued') return progress();
       // Keep the existing feed and scroll position while the next snapshot loads.
-      if(!feed.childElementCount) progress();
+      if(!feed.childElementCount||get('.detailSummary').hidden) progress();
       const data=await read(name,id).catch(()=>null);
       if(current()) progress(data);
       return;
@@ -63,9 +72,9 @@ export function historyDetail(detail,template,read,showTrace) {
       target.textContent='请再次点击页签查看原文。';
       return;
     }
-    if(name==='answer'&&row.status==='running'&&row.replyAt==null) {
+    if(name==='answer'&&(row.status==='queued'||row.status==='running'&&row.replyAt==null)) {
       waitingForReply=true;
-      target.textContent='任务仍在执行，回传后可点击「结果」查看。';
+      target.textContent=replyHint();
       return;
     }
     target.textContent='正在读取…';
@@ -105,10 +114,7 @@ export function historyDetail(detail,template,read,showTrace) {
       if(row===value) return;
       row=value;
       if(!visible()) return;
-      if(waitingForReply&&(row.replyAt!=null||row.status!=='running')) {
-        waitingForReply=false;
-        panels.answer.textContent=(row.replyAt!=null?'回复已回传':'任务已结束')+'，点击「结果」查看。';
-      }
+      if(waitingForReply) panels.answer.textContent=replyHint();
       if(['progress','steps'].includes(detail.dataset.pane)) select(detail.dataset.pane);
     },
     close() {

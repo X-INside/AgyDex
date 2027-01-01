@@ -88,12 +88,15 @@ export function dashboard(server,updateTool,cardClient) {
       return result({available:false});
     }
     if(view==='timeline') return result(callId?usage({callId}):{timeline:null});
-    if(view==='history') {
-      const snapshot=usage({since,force:!since});
-      if(since===undefined) return result({rows:snapshot.rows,skipped:snapshot.skipped});
-      return result({...snapshot,queue:queuedTasks()});
+    if(view==='history'||view==='activity') {
+      // The worker publishes usage before leaving the queue. Read in the
+      // opposite order so a task starting mid-poll can overlap, never vanish.
+      const activity=view==='activity';
+      const queue=activity||since!==undefined?queuedTasks():undefined;
+      const snapshot=usage({since,activity,force:!activity&&!since});
+      if(!queue) return result({rows:snapshot.rows,skipped:snapshot.skipped});
+      return result({...snapshot,queue});
     }
-    if(view==='activity') return result({...usage({since,activity:true}),queue:queuedTasks()});
     if(view==='projects') return result({projects:projects()});
     if(view==='settings') return result(editor(readSettings()));
     let config,cli;

@@ -304,8 +304,8 @@ function activityTime(r) {
   if(!r.hasTimeline) return '';
   return r.lastEventAt?'最近活动 '+clockTime(r.lastEventAt):'等待首个事件';
 }
-function taskHeader(r,queued) {
-  const running=!queued&&r.status==='running';
+function taskHeader(r) {
+  const queued=r.status==='queued',running=r.status==='running';
   const start=queued?r.queuedAt:r.start;
   const name=queued?r.project:callerName(r);
   const state=queued?queueLabels[r.queueReason]||'排队中':replyStatus(r)||statuses[r.status];
@@ -331,31 +331,23 @@ function drawTasks() {
   const shown=new Set(visible.map(r=>r.id));
   const items=[...visible,...queue.filter(r=>!shown.has(r.id))];
   $('active').hidden=!items.length;
-  const next=items.map((r,i)=>{
-    const queued=i>=visible.length;
+  const next=items.map(r=>{
     let task=existing.get(r.id);
-    if(!task||task.classList.contains('queued')!==queued) {
-      const expanded=task?.firstElementChild.open;
+    if(!task) {
       task=document.createElement('div');
-      task.className='task'+(queued?' queued':'');
+      task.className='task';
       task.dataset.id=r.id;
-      task.innerHTML='<details><summary></summary><div class="'+(queued?'taskInfo':'callFacts')+'"></div></details>'+
-        (queued?'':alertLine(r));
+      task.innerHTML='<details><summary></summary><div class="callFacts"></div></details>'+alertLine(r);
       const detail=task.firstElementChild;
-      if(!queued) {
-        detail.dataset.call=r.id;
-        detail.dataset.key='task-'+r.id;
-      }
-      if(expanded) detail.open=true;
+      detail.dataset.call=r.id;
+      detail.dataset.key='task-'+r.id;
     } else existing.delete(r.id);
     const detail=task.firstElementChild;
-    detail.querySelector('summary').innerHTML=taskHeader(r,queued);
-    if(queued) task.querySelector('.taskInfo').textContent=r.project+' · #'+r.id.slice(0,8);
-    else {
-      task.dataset.status=r.status;
-      task.querySelector('.callFacts').innerHTML=callFacts(r,true);
-      controllers.get(detail)?.update(r);
-    }
+    task.classList.toggle('queued',r.status==='queued');
+    task.dataset.status=r.status;
+    detail.querySelector('summary').innerHTML=taskHeader(r);
+    task.querySelector('.callFacts').innerHTML=callFacts(r,true);
+    controllers.get(detail)?.update(r);
     return task;
   });
   for(const task of existing.values()) {
@@ -363,7 +355,15 @@ function drawTasks() {
     task.remove();
   }
   next.forEach((task,i)=>{
-    if(list.children[i]!==task) list.insertBefore(task,list.children[i]??null);
+    const before=list.children[i]??null;
+    if(before===task) return;
+    // Promotion can move a focused Prompt above other tasks.
+    if(task.isConnected&&list.moveBefore) list.moveBefore(task,before);
+    else {
+      const focused=task.contains(document.activeElement)?document.activeElement:null;
+      list.insertBefore(task,before);
+      focused?.focus({preventScroll:true});
+    }
   });
   clocks();
   return shown;
@@ -422,15 +422,14 @@ function milestones(row,trace) {
   return '<ol class="milestones">'+items.map(([label,at,cls])=>
     '<li class="'+cls+'"><span>'+label+'</span><time>'+clockTime(at)+'</time></li>').join('')+'</ol>';
 }
-async function showTrace(detail) {
+async function showTrace(detail,r) {
   if(!detail.open) return;
   const target=detail.querySelector('.timeline');
   if(!target) return;
   const id=detail.dataset.call;
-  const r=liveRows.get(id)??rows.find(row=>row.id===id);
-  if(!r?.hasTimeline) return;
+  const queued=r.status==='queued';
   try {
-    let trace=r.timeline;
+    let trace=queued?{stages:[]}:r.timeline;
     if(!trace) {
       if(!traces.has(id)) {
         if(traces.size>=60) traces.delete(traces.keys().next().value);
@@ -442,7 +441,7 @@ async function showTrace(detail) {
     if(!target.isConnected||!detail.open||target.hidden) return;
     const steps=target.querySelector('.events');
     if(!steps) target.innerHTML='<div class="path"></div><div class="events"></div>';
-    target.querySelector('.path').innerHTML=milestones(r,trace);
+    target.querySelector('.path').innerHTML=queued?'':milestones(r,trace);
     displayTimeline(target.querySelector('.events'),r,trace,statuses[r.status],duration);
     target.querySelector('.stepsLog').tabIndex=0;
   } catch {
@@ -458,7 +457,7 @@ async function readDetail(view,callId) {
 }
 function openDetail(el) {
   const id=el.dataset.call;
-  const row=liveRows.get(id)??rows.find(r=>r.id===id);
+  const row=liveRows.get(id)??queue.find(r=>r.id===id)??rows.find(r=>r.id===id);
   if(!row||!watchHistory()||el.closest('.session:not([open]),[hidden]')) return;
   if(!controllers.has(el)) controllers.set(el,historyDetail(el,$('callDetail'),readDetail,showTrace));
   controllers.get(el).open(row);
@@ -478,7 +477,7 @@ root.addEventListener('toggle',event=>{
   if(el.open) openDetail(el);
   else {
     controllers.get(el)?.close();
-    if(el.closest('.task')&&!liveRows.has(el.dataset.call)) draw();
+    if(el.closest('.task:not(.queued)')&&!liveRows.has(el.dataset.call)) draw();
   }
 },true);
 // Native details owns the state. Keep the action and chevron together when
@@ -490,6 +489,9 @@ function callKind(r) {
   return (r.mode==='exec'?'执行':r.mode==='edit'?'修改':'审查')+' · '+r.effort;
 }
 function callFacts(r,inTask=false) {
+  if(r.status==='queued') return '<div class="breakdown">'+
+    cells([r.project,'#'+r.id.slice(0,8),queueLabels[r.queueReason]||'排队中',clockTime(r.queuedAt)+' 加入队列'])+
+    '<span>已等待 <time data-since="'+r.queuedAt+'">'+duration(Date.now()-r.queuedAt)+'</time></span></div>';
   const t=r.tokens;
   return '<div class="breakdown">'+cells([
     callerSource(r)+' · '+callerName(r),...(r.caller?['主会话「'+sessionName(r)+'」']:[]),
@@ -594,8 +596,9 @@ async function local(auto=false) {
     const data=await read(auto&&stamp?'activity':'history',{since:auto?stamp:''});
     if(seq!==request) return;
     stamp=data.stamp;
-    const changedQueue=JSON.stringify(queue)!==JSON.stringify(data.queue??[]);
-    queue=(data.queue??[]).filter(item=>!liveRows.has(item.id));
+    const incoming=(data.queue??[]).map(item=>({...item,status:'queued'}));
+    const changedQueue=JSON.stringify(queue)!==JSON.stringify(incoming);
+    if(changedQueue) queue=incoming;
     if(!data.rows&&!data.changes) {
       if(changedQueue&&tab==='tasks') drawTasks();
       return;

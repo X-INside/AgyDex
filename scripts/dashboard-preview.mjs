@@ -55,10 +55,11 @@ function host({html,initial,previous}) {
     active:()=>{rows[0].plan.done=4;changes=[rows[0]];},
     returned:()=>{Object.assign(rows[0],{replyAt:now-1000,activity:'finishing'});changes=[rows[0]];},
     finished:()=>{rows[0]=row(1,'AgyDex · Hot Update','AgyDex',0,1200,80);changes=[rows[0]];},
-    queue:()=>{queue=[{id:'12345678-1111-4111-8111-111111111111',project:long,queuedAt:now,queueReason:'resource'}];},
+    queue:(reason='resource',project=long)=>{queue=[{id:'12345678-1111-4111-8111-111111111111',project,queuedAt:now-23000,queueReason:reason}];},
     promote:()=>{
-      const next=row(0,'新加入的任务',long,0,null,null,'running',9);
+      const next=row(0,'新加入的任务',queue[0].project,0,null,null,'running',9);
       next.id=queue[0].id;
+      next.queuedAt=queue[0].queuedAt;
       queue=[];
       rows.unshift(next);
       changes=[next];
@@ -560,12 +561,43 @@ try {
   await shot('quota-narrow');
   await page.keyboard.press('Escape');
   assert.equal(await loc('#account').isVisible(),false);
+  const queuedCard=loc('#tasks [data-call^="12345678"]');
+  const queueTab=name=>queuedCard.locator('button[aria-controls$="-'+name+'"]');
+  const queuePane=name=>queuedCard.locator('[data-pane="'+name+'"]');
+  const beforeQueue=await reads();
   await page.evaluate(()=>window.fixture.queue());
   await loc('.queued').waitFor();
   await check('queue');
   await click('.queued summary');
-  assert.match(await loc('.queued .taskInfo').innerText(),/ExampleProject.*#12345678/);
+  await queuePane('progress').filter({hasText:'写入范围'}).waitFor();
+  assert.deepEqual(await queuedCard.locator('.switch button').allTextContents(),['进展','时间线','结果','Prompt','明细']);
+  assert.equal(await queuedCard.locator('.badge').innerText(),'等待写入');
+  assert.equal(await queuedCard.locator('summary time').innerText(),'00:23');
   await check('queue expanded');
+  await queueTab('steps').click();
+  assert.match(await queuePane('steps').innerText(),/排队中/);
+  assert.equal(await queuePane('steps').locator('[data-since]').innerText(),'23 秒');
+  await queueTab('facts').click();
+  assert.match(await queuePane('facts').innerText(),/ExampleProject/);
+  assert.match(await queuePane('facts').innerText(),/#12345678/);
+  await queueTab('answer').click();
+  assert.match(await queuePane('answer').innerText(),/正在排队/);
+  assert.deepEqual(await reads(),beforeQueue);
+  await queueTab('progress').click();
+  for(const [reason,text] of [['thread','线程'],['effort','档位'],['starting','调度'],['capacity','并发名额']]){
+    await page.evaluate(key=>window.fixture.queue(key),reason);
+    await queuePane('progress').filter({hasText:text}).waitFor();
+  }
+  await queueTab('instruction').click();
+  await queuePane('instruction').filter({hasText:'原始指令 12345678'}).waitFor();
+  assert.equal(await queuePane('instruction').locator('b').count(),0);
+  await check('queued prompt');
+  await queuedCard.locator('summary').press('Space');
+  await queuedCard.locator('.callBody').waitFor({state:'hidden'});
+  await queuedCard.locator('summary').press('Enter');
+  await queuePane('progress').waitFor();
+  assert.equal(await queuePane('instruction').textContent(),'');
+  assert.deepEqual(await reads(),[...beforeQueue,'instruction']);
   const prior=await reads();
   await live.locator('summary b').click();
   await liveTab('answer').click();
@@ -582,8 +614,8 @@ try {
   assert.equal(await loc('#log .callRow').filter({hasText:'AgyDex · Hot Update'}).count(),0);
   await live.locator('summary').click();
   await loc('#log .callRow').filter({hasText:'AgyDex · Hot Update'}).waitFor();
-  assert.equal(await loc('#tasks [data-call]').count(),0);
-  assert.ok(await loc('.queued .taskInfo').isVisible());
+  assert.equal(await loc('#tasks .task:not(.queued)').count(),0);
+  assert.ok(await queuePane('progress').isVisible());
   await page.evaluate(()=>window.fixture.idle());
   await click('#refresh');
   await loc('#active').waitFor({state:'hidden'});
@@ -643,13 +675,28 @@ try {
     assert.equal(await loc('#log .callRow').count(),5);
     await live.locator('summary').click();
     await liveTab('steps').click();
-    await page.evaluate(()=>window.fixture.queue());
+    await page.evaluate(()=>window.fixture.queue('resource','AgyDex'));
     await click('.queued summary');
+    await queuePane('progress').filter({hasText:'写入范围'}).waitFor();
+    await setWidth(400);
+    await shot('queued-card-narrow');
+    await setWidth(1024);
+    await queueTab('instruction').click();
+    await queuePane('instruction').filter({hasText:'原始指令 12345678'}).waitFor();
+    await queuedCard.evaluate(el=>{window.beforePromotion=el;});
+    await queueTab('instruction').focus();
     await page.evaluate(()=>window.fixture.promote());
-    await loc('#tasks [data-call^="12345678"] .commentary').waitFor();
+    await queuedCard.locator('.badge').filter({hasText:'执行中'}).waitFor();
+    assert.ok(await queuedCard.evaluate(el=>el===window.beforePromotion));
+    assert.ok(await queueTab('instruction').evaluate(el=>el===document.activeElement));
+    assert.match(await queuePane('instruction').innerText(),/原始指令 12345678/);
     assert.equal(await loc('#tasks [data-call][open]').count(),2);
     assert.ok(await loc('#tasks [data-call^="a0000001"] .stepsLog').isVisible());
-    assert.deepEqual(await reads(),['answer']);
+    assert.deepEqual(await reads(),['answer','instruction']);
+    await queueTab('steps').click();
+    assert.match(await queuePane('steps').innerText(),/排队[\s\S]*23 秒/);
+    await queueTab('progress').click();
+    await queuePane('progress').locator('.commentary').waitFor();
     await check('concurrent live cards');
     assert.equal(await page.evaluate(()=>window.fixture.connections),1);
     console.log('Panel and both drafts migrated from '+oldVersion+' to '+current);

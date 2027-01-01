@@ -52,8 +52,12 @@ export function displayTimeline(target,row,trace,status,duration) {
     item.append(node('time',at==null?'—':clockTime(at)),node('span',name),elapsed);
     list.append(item);
   }
-  const running=row.status==='running';
-  if(row.queuedAt!=null) add(row.queuedAt,'排队',node('small',duration(row.start-row.queuedAt)),'');
+  const queued=row.status==='queued',running=row.status==='running';
+  if(queued) {
+    const wait=node('small',duration(Date.now()-row.queuedAt));
+    wait.dataset.since=row.queuedAt;
+    add(row.queuedAt,'排队中',wait,'live');
+  } else if(row.queuedAt!=null) add(row.queuedAt,'排队',node('small',duration(row.start-row.queuedAt)),'');
   for(const [i,s] of trace.stages.entries()) {
     if(i===1&&trace.omitted) add(null,'已省略中间 '+trace.omitted+' 个阶段',node('small',''),'omitted');
     const active=running&&s.end==null;
@@ -71,7 +75,7 @@ export function displayTimeline(target,row,trace,status,duration) {
     if(active) elapsed.dataset.since=s.at;
     add(s.at,title,elapsed,active?'live':s.kind==='command_execution'&&s.code!==0?'problem':'');
   }
-  if(!running) add(row.end,replyStatus(row)||status,node('small',row.end?
+  if(!running&&!queued) add(row.end,replyStatus(row)||status,node('small',row.end?
     (row.replyAt==null?'共 ':'进程共 ')+duration(row.end-row.start):'结束时间未知'),row.status==='completed'?'done':'problem');
   if(!prev) {
     const summary=node('div',null,'between');

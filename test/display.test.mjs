@@ -48,6 +48,10 @@ test('stamping a release updates both manifests and both lockfile roots without 
   const read=name=>JSON.parse(fs.readFileSync(path.join(root,name),'utf8'));
   for(const name of names) fs.copyFileSync(new URL('../'+name,import.meta.url),path.join(root,name));
   const before=names.map(read);
+  // Use a fixed reservation independent of the version in the checkout.
+  const reserved='1.0.2027010200';
+  fs.writeFileSync(path.join(root,'plugin.json'),JSON.stringify({...before[0],version:reserved}));
+  assert.equal(stampVersion(root,new Date(2027,0,1,23,50)),reserved);
   for(const now of [new Date(2027,0,2,0),new Date(2027,0,2,0,59),new Date(2027,0,2,1)]) {
     const version=stampVersion(root,now);
     assert.equal(version,hourVersion(now));

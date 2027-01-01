@@ -111,7 +111,7 @@ progress::-webkit-progress-value{background:var(--accent);border-radius:inherit}
 .task [data-call][open]{background:transparent}
 .task .callBody{padding:14px 0 0 33px}
 .task[data-status=completed] .badge{color:var(--ok)}
-.task[data-status]:not([data-status=completed],[data-status=running]) .badge{color:var(--warn)}
+.task[data-status]:not(.queued,[data-status=completed],[data-status=running]) .badge{color:var(--warn)}
 .badge{display:flex;align-items:center;gap:7px;color:var(--accent);font-size:12px;white-space:nowrap}
 .badge:before,.state.running:before{content:"";background:currentColor;width:7px;height:7px;border-radius:50%}
 .queued .badge,.task summary time,.taskMeta,.taskStats{color:var(--soft);font-size:12px}
@@ -126,7 +126,6 @@ progress::-webkit-progress-value{background:var(--accent);border-radius:inherit}
 .task details[open][data-pane=progress]:has(.current) .taskStats>:is(svg,svg+span){display:none}
 .task details[open][data-pane=progress]:has(.current) .taskStats:has(progress)::before{content:"计划进度"}
 .task .current::before{content:"";width:6px;height:6px;border-radius:50%;background:var(--accent);margin:0 4px;flex:none}
-.taskInfo{padding:10px 0 0 33px;color:var(--soft);overflow-wrap:anywhere;font-size:12px}
 .task .reminder{margin:9px 0 0}
 
 /* Project and time selections are private to each view. */
@@ -414,7 +413,7 @@ textarea{display:block;resize:vertical;font-size:13px;line-height:1.6}
   .taskStats{grid-column:1/-1}
   .metrics{grid-template-columns:minmax(0,1fr)}
   .numbers{grid-template-columns:repeat(4,minmax(0,1fr))}
-  .taskInfo,.task .callBody{padding-left:0}
+  .task .callBody{padding-left:0}
   #scope{gap:8px}
   #details>div:not(.editorFoot){flex-direction:column;align-items:stretch;gap:6px}
   #details select{max-width:100%;width:100%}

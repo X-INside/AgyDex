@@ -2,7 +2,7 @@ import {appearance} from './appearance.mjs';
 import {App} from '@modelcontextprotocol/ext-apps';
 import {version} from '../plugin.json';
 import {commandSummary,displayTimeline,replyStatus} from './timeline.mjs';
-import {taskStatus,queueLabels,routeLabel} from './outcome.mjs';
+import {taskStatus,queueHint,queueLabels,routeLabel} from './outcome.mjs';
 import {healthSummary} from './progress.mjs';
 import {taskTabs,copyControl,progressStream} from './task-detail.mjs';
 
@@ -116,10 +116,7 @@ function detail(){
   if(!logTab()) return;
   const hint=({
     prepared:'已准备好任务，等待主模型发起后台调用。',
-    queued:state.queueReason==='resource'?'正在等待较早任务释放重叠的写入范围。':
-      state.queueReason==='thread'?'正在等待要续接的 Codex 线程结束当前任务。':
-      state.queueReason==='effort'?'正在等待推理档位记录解锁。':
-      state.queueReason==='capacity'?'并发名额已用完，有空位后将自动启动。':'正在调度任务。',
+    queued:queueHint(state.queueReason),
     starting:'正在检查项目和运行设置。',expired:'任务未启动或记录已不可用。',
     failed:'任务未能启动，错误详情见会话中的工具回复。',
     completed:'任务已完成。',
