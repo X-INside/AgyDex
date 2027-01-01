@@ -199,7 +199,7 @@ function dispatch(dir,db,local) {
   if(!unlock)throw Object.assign(Error(busy),{code:'EBUSY'});
   try {
     const settings=readSettings(dir);
-    if(settings.invalid)throw Error('调用设置无效，请在 AgyDex → 插件设置 中检查并保存。');
+    if(settings.invalid)throw Error('调用设置无效，请在 AgyDex → 设置 → 插件设置 中检查并保存。');
     const rows=snapshot(dir,db,true);
     const decisions=plan(rows,settings.maxConcurrent);
     let keep=false;

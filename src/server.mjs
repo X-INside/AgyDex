@@ -180,7 +180,7 @@ async function main() {
     return;
   }
   if (op) {
-    if(op!=='doctor') throw Error('请在 Antigravity → AgyDex → 项目权限 中设置是否允许调用 Codex CLI。');
+    if(op!=='doctor') throw Error('请在 Antigravity → AgyDex → 设置 → 项目权限 中设置是否允许调用 Codex CLI。');
     const value=await doctor({project:path.resolve(dir||'.')},true);
     console.log(JSON.stringify(value, null, 2));
     return;

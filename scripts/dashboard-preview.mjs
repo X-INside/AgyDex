@@ -10,7 +10,7 @@ const html=fs.readFileSync('dist/app.html','utf8');
 const output='dist/dashboard-preview';
 fs.mkdirSync(output,{recursive:true});
 
-function host({html,initial}) {
+function host({html,initial,previous}) {
   const panel=document.querySelector('iframe');
   const now=Date.now(),minute=60000;
   const ago=d=>{const date=new Date(now);date.setDate(date.getDate()-d);return +date;};
@@ -49,6 +49,7 @@ function host({html,initial}) {
   const updateCalls=[];
   window.fixture={
     theme:theme=>panel.contentWindow.postMessage({jsonrpc:'2.0',method:'ui/notifications/host-context-changed',params:{theme}},'*'),
+    palette:variables=>panel.contentWindow.postMessage({jsonrpc:'2.0',method:'ui/notifications/host-context-changed',params:{styles:{variables}}},'*'),
     load:value=>{rows=value;},
     active:()=>{rows[0].plan.done=4;changes=[rows[0]];},
     queue:()=>{queue=[{id:'123456789',project:long,queuedAt:now,queueReason:'resource'}];},
@@ -97,7 +98,7 @@ function host({html,initial}) {
     const cliPath='C:\\Program Files\\Codex\\resources\\codex.exe';
     reply({content:[],structuredContent:result,...(a.view==='policy'?{_meta:{cliPath}}:{})});
   });
-  panel.srcdoc=html;
+  panel.srcdoc=previous||html;
 }
 const browser=await chromium.launch({headless:true,executablePath:process.env.CHROME_BIN});
 try {
@@ -115,7 +116,8 @@ try {
   const click=sel=>loc(sel).first().click();
   const choose=(sel,val)=>loc(sel).selectOption(val);
   const go=async tab=>{
-    if(!await loc('[data-tab='+tab+']').isVisible())await click('#menu');
+    if(tab==='records')return click('#more');
+    if(!await loc('[data-tab='+tab+']').isVisible())await click('#preferences');
     await click('[data-tab='+tab+']');
   };
   const setWidth=width=>page.setViewportSize({width,height:2000});
@@ -133,7 +135,7 @@ try {
       const errors=[];
       const width=document.documentElement.clientWidth;
       if(el.scrollWidth>width+1)errors.push('page='+el.scrollWidth);
-      for(const node of el.querySelectorAll('header,nav,.filters,.picker,.row,.sessionStats,.session>summary,.fold,.sessionCalls,#cliPath,#cliLocation summary,.task,.taskStats,.grid,.numbers>div,.metrics,.projectRow,.editorFoot,.between,.tick,.state,.step,.bar span,#account,#secondary,button:not(.taskName)')){
+      for(const node of el.querySelectorAll('header,nav,.filters,.picker,.row,.sessionStats,.session>summary,.fold,.sessionCalls,#cliPath,#cliLocation summary,.task,.taskStats,.taskMeta,.callRow,.grid,.numbers>div,.metrics,.projectRow,.editorFoot,.between,.tick,.state,.step,.bar span,#account,#secondary,button:not(.taskName)')){
         const b=node.getBoundingClientRect();
         if(!b.width)continue;
         if(b.left<-1||b.right>width+1||node.scrollWidth>node.clientWidth+2)errors.push(node.id||node.className||node.tagName);
@@ -144,14 +146,45 @@ try {
   }
   await loc('#remaining').filter({hasText:'92%'}).waitFor();
   await loc('#tasks summary').waitFor();
+  assert.deepEqual(await loc('header nav button').allTextContents(),['任务','用量','设置']);
+  assert.equal(await loc('#usage').isVisible(),false);
+  assert.equal(await loc('#log .callRow').count(),5);
+  assert.equal(await loc('#log .state.running').count(),0);
+  assert.match(await loc('.taskMeta').innerText(),/AgyDex · gpt-6.3-astra · MAX/);
   await shot('first-load');
+  await click('.callRow');
+  await loc('.callRow + .breakdown').first().waitFor();
+  await click('.callRow');
+  await page.evaluate(()=>window.fixture.palette({'--color-background-primary':'#18161c','--color-text-primary':'#dad4e4','--font-sans':'"Segoe UI"'}));
+  await loc('html[data-theme=dark]').waitFor();
+  assert.deepEqual(await loc('body').evaluate(b=>[getComputedStyle(b).backgroundColor,getComputedStyle(b).color]),['rgb(24, 22, 28)','rgb(218, 212, 228)']);
+  await go('settings');
+  await click('#themeLight');
+  assert.equal(await loc('body').evaluate(b=>getComputedStyle(b).backgroundColor),'rgb(249, 246, 241)');
+  await click('#followTheme');
+  await loc('html[data-theme=dark]').waitFor();
+  await page.evaluate(()=>window.fixture.theme('light'));
+  await loc('html[data-theme=light]').waitFor();
+  await go('tasks');
+  assert.equal(await loc('body').evaluate(b=>getComputedStyle(b).backgroundColor),'rgb(249, 246, 241)');
   await click('#tasks summary');
   await page.evaluate(()=>window.fixture.active());
   await loc('.taskStats progress[value="4"]').waitFor();
   assert(await loc('#tasks details').getAttribute('open')!==null);
   await click('.taskName');
   await loc('details.target .stepsLog').waitFor();
+  await click('#back');
+  assert.ok(await loc('#tasks details').isVisible());
+  await choose('#project','Checkout');
+  await choose('#period','30');
+  assert.equal(await loc('.callRow').count(),2);
+  assert.equal(await loc('.taskName').innerText(),'AgyDex · Hot Update');
+  await click('#more');
+  assert.equal(await loc('#project').inputValue(),'Checkout');
+  await click('#back');
   await go('usage');
+  assert.equal(await loc('#project').inputValue(),'');
+  assert.equal(await loc('#period').inputValue(),'7');
   await choose('#project','Checkout');
   await choose('#period','30');
   assert.deepEqual(await loc('.recent .state').allTextContents(),['已完成','已完成']);
@@ -177,8 +210,10 @@ try {
   assert.match(await loc('[data-call][open] .stepsLog .problem').innerText(),/退出码 1/);
   assert.match(await loc('[data-call][open] .stepsLog li:last-child').innerText(),/已完成/);
   await shot('command-details');
-  await go('usage');
+  await click('#back');
   assert.equal(await loc('[data-call][open]').count(),0);
+  await go('tasks');
+  assert.equal(await loc('#period').inputValue(),'30');
   await click('#tasks summary');
   await choose('#project','');
   await choose('#period','7');
@@ -188,13 +223,16 @@ try {
   await loc('#aliasDialog').waitFor();
   await click('#aliasCancel');
   await click('#recent');
+  await go('usage');
+  await choose('#project','');
+  await choose('#period','7');
   await click('#usageInfo');
   assert.match(await loc('#usageDetails').innerText(),/1 次仅总数/);
   await click('#usageInfo');
   for(const theme of ['light','dark']){
     await page.evaluate(t=>window.fixture.theme(t),theme);
     await loc('html[data-theme="'+theme+'"]').waitFor();
-    for(const tab of ['usage','records','access','settings','policy']){
+    for(const tab of ['tasks','usage','records','access','settings','policy']){
       await setWidth(1024);
       await go(tab);
       if(tab==='access')await loc('.projectRow').first().waitFor();
@@ -226,6 +264,7 @@ try {
           const outer=el.getBoundingClientRect(),inside=el.querySelector('.sessionCalls').getBoundingClientRect();
           return inside.left>outer.left&&inside.bottom<outer.bottom&&el.nextElementSibling.getBoundingClientRect().top>outer.bottom;
         }));
+        await summary.blur();
         await shot('group-'+theme);
         const start=await loc('.session').first().boundingBox(),end=await loc('.session').nth(2).boundingBox();
         await page.screenshot({path:output+'/sessions-'+theme+'.png',clip:{x:0,y:start.y-8,width:1024,height:end.y+end.height-start.y+16}});
@@ -242,8 +281,7 @@ try {
       }
     }
   }
-  await click('#menu');
-  await check('menu opened');
+  await check('settings navigation');
   await go('access');
   await click('.projectRow button');
   await loc('#feedback').filter({hasText:'已关闭'}).waitFor();
@@ -349,7 +387,7 @@ try {
   assert.equal(await page.evaluate(()=>window.fixture.connections),1);
   assert.equal(await page.evaluate(()=>window.fixture.panelReads),3);
   assert.equal(await page.evaluate(()=>window.fixture.updateCalls.filter(c=>c.action==='install').length),2);
-  await go('usage');
+  await go('tasks');
   await click('#quota');
   await check('account opened');
   await page.keyboard.press('Tab');
@@ -360,9 +398,13 @@ try {
   await page.evaluate(()=>window.fixture.queue());
   await loc('.queued').waitFor();
   await check('queue');
+  await click('.queued summary');
+  assert.match(await loc('.queued .taskInfo').innerText(),/ExampleProject.*#12345678/);
+  await check('queue expanded');
   await page.evaluate(()=>window.fixture.idle());
   await click('#refresh');
   await loc('#active').waitFor({state:'hidden'});
+  await go('usage');
   for(const period of ['1','30','0','7']){
     await choose('#period',period);
     await click('#bars button:last-of-type');
@@ -375,6 +417,34 @@ try {
   await click('#quota');
   await loc('#limits').filter({hasText:'暂时无法'}).waitFor();
   await check('empty');
+  // Exercise the actual previous dashboard's swap code against the new bundle.
+  if(process.env.PREVIOUS_DASHBOARD) {
+    const previous=fs.readFileSync(process.env.PREVIOUS_DASHBOARD,'utf8');
+    await setWidth(1024);
+    await page.setContent('<style>body{margin:0}iframe{border:0;width:100%;height:100vh}</style><iframe></iframe>');
+    await page.evaluate(host,{html,initial,previous});
+    await loc('#remaining').filter({hasText:'92%'}).waitFor();
+    if(!await loc('[data-tab=settings]').isVisible())await click('#preferences');
+    await click('[data-tab=settings]');
+    const oldVersion=(await loc('#updateVersion').innerText()).slice(1);
+    assert.ok(oldVersion<current);
+    await loc('#promptPrefix').fill(custom);
+    await go('policy');
+    await choose('#maxConcurrent','4');
+    await go('settings');
+    await simulate({current:oldVersion,latest:current,size:1400000});
+    await page.evaluate(v=>window.fixture.updates({current:v,installed:true}),current);
+    await click('#installUpdate');
+    await loc('#dashboard[data-release="'+current+'"]').waitFor();
+    assert.equal(await loc('#promptPrefix').inputValue(),custom);
+    assert.equal(await loc('#preferences').getAttribute('aria-pressed'),'true');
+    await go('policy');
+    assert.equal(await loc('#maxConcurrent').inputValue(),'4');
+    await go('tasks');
+    await loc('#tasks summary').waitFor();
+    assert.equal(await page.evaluate(()=>window.fixture.connections),1);
+    console.log('Panel and both drafts migrated from '+oldVersion+' to '+current);
+  }
   assert.deepEqual(errors,[]);
   console.log('All dashboard checks passed.');
 } finally {

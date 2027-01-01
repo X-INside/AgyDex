@@ -1,12 +1,9 @@
 <!doctype html>
 <html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>AgyDex</title><style id="dashboardStyle">/*css*/</style></head>
-<body><div id="dashboard">
+<body><div id="dashboard" data-view="tasks">
 <svg class="symbols" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
-  <symbol id="overview" viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="10" rx="1.5"/><rect x="14" y="3" width="7" height="6" rx="1.5"/><rect x="3" y="17" width="7" height="4" rx="1.5"/><rect x="14" y="13" width="7" height="8" rx="1.5"/></symbol>
-  <symbol id="history" viewBox="0 0 24 24"><path d="M3 10a9 9 0 1 1 1 7M3 4v6h6M12 7v5l3 2"/></symbol>
-  <symbol id="shield" viewBox="0 0 24 24"><path d="M12 2c3 2 5 3 8 3v6q0 7-8 11-8-4-8-11V5c3 0 5-1 8-3Z"/><path d="m8.7 11.7 2.3 2.4 4.4-4.6"/></symbol>
-  <symbol id="controls" viewBox="0 0 24 24"><path d="M3 7h3m6 0h9M3 17h9m6 0h3"/><circle cx="9" cy="7" r="3"/><circle cx="15" cy="17" r="3"/></symbol>
-  <symbol id="gear" viewBox="0 0 24 24"><path d="m10 2-.6 2.4-2.1 1.2L5 5l-2 3.5 1.7 1.8v3.4L3 15.5 5 19l2.3-.6 2.1 1.2L10 22h4l.6-2.4 2.1-1.2 2.3.6 2-3.5-1.7-1.8v-3.4L21 8.5 19 5l-2.3.6-2.1-1.2L14 2Z"/><circle cx="12" cy="12" r="3.25"/></symbol>
+  <symbol id="brand" viewBox="0 0 100 100"><!--logo--></symbol>
+  <symbol id="waiting" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 6v6l4 2"/></symbol>
   <symbol id="external" viewBox="0 0 24 24"><path d="M14 4h6v6M10 14 20 4M10 5H6q-2 0-2 2v11q0 2 2 2h11q2 0 2-2v-4"/></symbol>
   <symbol id="download" viewBox="0 0 24 24"><path d="M12 3v12m-5-5 5 5 5-5M4 15v4q0 1 1 1h14q1 0 1-1v-4"/></symbol>
   <symbol id="monitor" viewBox="0 0 24 24"><rect x="2.5" y="4" width="19" height="13" rx="2"/><path d="M12 17v4m-4 0h8"/></symbol>
@@ -23,14 +20,9 @@
 <header>
   <h1>AgyDex</h1>
   <nav aria-label="视图">
-    <button data-tab="usage" aria-pressed="true"><svg aria-hidden="true"><use href="#overview"/></svg>用量概览</button>
-    <button data-tab="records" aria-pressed="false"><svg aria-hidden="true"><use href="#history"/></svg>调用记录</button>
-    <button id="menu" aria-expanded="false" aria-controls="secondary"><span id="menuText">更多</span><svg><use href="#down"/></svg></button>
-    <div id="secondary">
-      <button data-tab="access" aria-pressed="false"><svg aria-hidden="true"><use href="#shield"/></svg>项目权限</button>
-      <button data-tab="policy" aria-pressed="false"><svg aria-hidden="true"><use href="#controls"/></svg>运行策略</button>
-      <button data-tab="settings" aria-pressed="false"><svg aria-hidden="true"><use href="#gear"/></svg>插件设置</button>
-    </div>
+    <button data-tab="tasks" aria-pressed="true">任务</button>
+    <button data-tab="usage" aria-pressed="false">用量</button>
+    <button id="preferences" aria-pressed="false" aria-controls="secondary">设置</button>
   </nav>
   <div class="row tools">
     <button id="quota" aria-expanded="false" aria-controls="account">
@@ -45,9 +37,16 @@
     <button id="refresh" class="icon" aria-label="刷新当前页面" title="刷新当前页面"><svg><use href="#reload"/></svg></button>
   </div>
 </header>
+<nav id="secondary" aria-label="设置分类" hidden>
+  <button data-tab="access" aria-pressed="false">项目权限</button>
+  <button data-tab="policy" aria-pressed="false">运行策略</button>
+  <button data-tab="settings" aria-pressed="false">插件设置</button>
+</nav>
 <p id="warning" role="alert" hidden></p>
 <section id="active" aria-label="所有项目的进行中任务" hidden><div id="tasks"></div></section>
 <section id="scope" class="between">
+  <div id="recentTabs" class="row" role="group" aria-label="最近记录显示方式"><button id="recent" aria-pressed="true">最近调用</button><button id="grouped" aria-pressed="false">按会话</button></div>
+  <button id="back" class="link" hidden>← 返回任务</button>
   <div class="filters">
     <label class="picker"><svg><use href="#folder"/></svg><select id="project" aria-label="筛选项目"><option value="">全部项目</option></select></label>
     <select id="session" aria-label="筛选会话" hidden><option value="">全部会话</option></select>
@@ -55,7 +54,7 @@
     <select id="status" aria-label="按状态筛选" hidden><option value="">全部状态</option><option value="completed">已完成</option><option value="running">执行中</option><option value="blocked">任务受阻</option><option value="other">失败或中止</option></select>
   </div>
 </section>
-<section id="usage">
+<section id="usage" hidden>
   <article class="metrics">
     <div class="totals">
       <div class="row"><h2>插件用量</h2><small id="coverage">正在读取…</small>
@@ -75,12 +74,11 @@
   </article>
 </section>
 <section id="records">
-  <div class="between">
-    <div id="recentTabs" class="row" role="group" aria-label="最近记录显示方式"><button id="recent" aria-pressed="true">最近调用</button><button id="grouped" aria-pressed="false">按会话</button></div>
+  <article id="log"></article>
+  <div class="between" id="logTools">
     <h2 id="recordTitle" hidden>调用记录</h2>
     <button id="more" class="link">全部调用 <span>→</span></button>
   </div>
-  <article id="log"></article>
   <div id="pagination" class="row" hidden><button id="prev">上一页</button><small id="page"></small><button id="next">下一页</button></div>
 </section>
 <section id="access" hidden>
@@ -92,7 +90,7 @@
 <section id="settings" hidden>
 <article id="updates" aria-label="插件更新">
   <div class="updateHeader">
-    <div class="appMark" aria-hidden="true"><!--logo--></div>
+    <div class="appMark" aria-hidden="true"><svg><use href="#brand"/></svg></div>
     <div class="updateIntro">
       <div class="row"><h2>AgyDex</h2><span class="tag" id="updateVersion"></span></div>
       <button id="releaseLink" class="link" title="在 GitHub 查看发布说明">GitHub · X-INside/AgyDex <svg aria-hidden="true"><use href="#external"/></svg></button>
@@ -176,7 +174,7 @@
 <div><span>MCP 工具名</span><span class="row"><small>固定</small><code>codex_exec</code></span></div>
 <div><span>插件版本</span><span id="policyVersion"></span></div>
 </article>
-<details class="notes"><summary>统计与隐私说明</summary><p>调用记录按 Antigravity 主会话分组，标题来自本机的会话索引。未识别的调用单独列出。日期按任务开始时的本地时间统计。</p><p>首页根据数量显示原值、万或亿。点击用量旁的信息按钮可查看精确值。总 Token 为输入与输出之和（输入含缓存），取自 Codex CLI 的用量事件。早期记录只有总数时，输入和输出显示「—」。账号额度百分比包含其他客户端的使用，不能直接折算为插件消耗。失败和中止的任务也可能产生用量。</p><p>插件记录项目文件夹名、会话标识摘要、模型、时间、档位、状态和用量。不会保存任务原文、计划内容或回复。</p></details></section>
+<details class="notes"><summary>统计与隐私说明</summary><p>调用记录按 Antigravity 主会话分组，标题来自本机的会话索引。未识别的调用单独列出。日期按任务开始时的本地时间统计。</p><p>用量页根据数量显示原值、万或亿。点击用量旁的信息按钮可查看精确值。总 Token 为输入与输出之和（输入含缓存），取自 Codex CLI 的用量事件。早期记录只有总数时，输入和输出显示「—」。账号额度百分比包含其他客户端的使用，不能直接折算为插件消耗。失败和中止的任务也可能产生用量。</p><p>插件记录项目文件夹名、会话标识摘要、模型、时间、档位、状态和用量。不会保存任务原文、计划内容或回复。</p></details></section>
 
 </main>
 <dialog id="aliasDialog" aria-labelledby="aliasTitle">

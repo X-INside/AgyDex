@@ -117,7 +117,7 @@ export async function runTask({cli,project,prompt,effort,context,model,signal,li
     if(slot.queuedAt) live?.publish?.({status:'starting',queuedAt:slot.queuedAt});
     authorize?.();
     const settings=submitted??readSettings(dir);
-    if(settings.invalid) throw Error('调用设置无效，请在 AgyDex → 插件设置 中检查并保存。');
+    if(settings.invalid) throw Error('调用设置无效，请在 AgyDex → 设置 → 插件设置 中检查并保存。');
     const selection=await choose({root:project.root,task:prompt,effort,context,model,settings},dir,combined,slot);
     combined.throwIfAborted();
     const start=Date.now();

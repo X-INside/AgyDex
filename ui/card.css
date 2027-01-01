@@ -1,13 +1,20 @@
 :root{
   color-scheme:light dark;
-  font:13px/1.5 "Segoe UI Variable Text","Segoe UI","Microsoft YaHei UI",system-ui,sans-serif;
+  font:13px/1.5 var(--font-sans,"Segoe UI Variable Text"),"Segoe UI","Microsoft YaHei UI",system-ui,sans-serif;
   --text:light-dark(#191919,#f3f2f2);
   --sub:light-dark(#605e5c,#bdbbb9);
   --line:color-mix(in srgb,var(--text) 15%,transparent);
   --ok:light-dark(#008454,#34d399);
   --error:light-dark(#c13232,#ff766e);
   --warn:light-dark(#995800,#ffc46e);
-  --mono:"Cascadia Mono",Consolas,"Microsoft YaHei UI",ui-monospace,monospace;
+  --mono:var(--font-mono,"Cascadia Mono"),Consolas,"Microsoft YaHei UI",ui-monospace,monospace;
+}
+:root[data-host-colors]{
+  --text:var(--color-text-primary,light-dark(#272520,#efeef3));
+  --sub:var(--color-text-secondary,light-dark(#716b65,#b6afbf));
+  --ok:var(--color-text-success,light-dark(#008454,#34d399));
+  --error:var(--color-text-danger,light-dark(#c13232,#ff766e));
+  --warn:var(--color-text-warning,light-dark(#995800,#ffc46e))
 }
 *{box-sizing:border-box}
 [hidden]{display:none!important}

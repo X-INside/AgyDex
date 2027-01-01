@@ -1,4 +1,5 @@
-import {App,applyDocumentTheme} from '@modelcontextprotocol/ext-apps';
+import {appearance} from './appearance.mjs';
+import {App} from '@modelcontextprotocol/ext-apps';
 import {version} from '../plugin.json';
 import {commandSummary,displayTimeline,replyStatus} from './timeline.mjs';
 import {taskStatus,queueLabels,routeLabel} from './outcome.mjs';
@@ -276,16 +277,7 @@ app.ontoolresult=result=>{
 app.ontoolcancelled=()=>{
   generation++;clearTimeout(scheduled);render({status:'cancelled'});
 };
-const system=matchMedia('(prefers-color-scheme: dark)');
-let host;
-function theme(ctx) {
-  host=ctx?.theme??host;
-  const mode=host??(system.matches?'dark':'light');
-  // Chromium can paint a solid iframe canvas if its root scheme differs
-  // from the conversation. Honor the host theme even when the OS differs.
-  applyDocumentTheme(mode);
-}
-system.onchange=()=>theme();
+const {theme}=appearance();
 theme();
 app.onhostcontextchanged=theme;
 app.connect().then(()=>theme(app.getHostContext())).catch(()=>warning('卡片连接失败，请重新打开会话。'));

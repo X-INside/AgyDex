@@ -53,7 +53,7 @@ Download [AgyDex-Install.zip](https://github.com/X-INside/AgyDex/releases/latest
 Expand-Archive -LiteralPath .\AgyDex-Install.zip -DestinationPath "$HOME\.gemini\config\plugins"
 ```
 
-Start Antigravity and open **AgyDex → 项目权限** to enable trusted local projects. New projects start disabled. There should be one AgyDex installation under `plugins/agydex/`. The plugin ID and MCP server name are both `agydex`.
+Start Antigravity and open **AgyDex → 设置 → 项目权限** to enable trusted local projects. New projects start disabled. There should be one AgyDex installation under `plugins/agydex/`. The plugin ID and MCP server name are both `agydex`.
 
 <details>
 <summary>Installation prompt for an agent</summary>
@@ -69,7 +69,7 @@ Preserve preferences, project permissions and history. Do not enable projects, r
 
 ### Update while tasks are running
 
-In AgyDex, open **插件设置 → 检查更新** (Plugin settings → Check for updates). If an update is available, select **确认热更新** (Confirm update). In narrow windows, open 更多 (More) first. Running tasks continue on their current version. New tasks use the updated version.
+In AgyDex, open **设置 → 插件设置 → 检查更新** (Settings → Plugin settings → Check for updates). If an update is available, select **确认热更新** (Confirm update). In older versions, open 插件设置 directly or through 更多 (More) in narrow windows. Running tasks continue on their current version. New tasks use the updated version.
 
 Panels running v1.0.2026123120 or later automatically load the new interface after a successful update. Your current tab and unsaved settings stay in place. If loading fails, select 重新加载界面 (Reload interface) to try again without reinstalling. When updating from an older panel for the first time, close and open it once to load this feature.
 
@@ -241,7 +241,7 @@ Conversation mode applies when no policy is set. Upgrades preserve saved choices
 
 ## Dashboard
 
-In 调用记录 (Call history), expand a conversation with 展开 and select 详情 for the thread, token count and command status of one call. The screenshot uses sample data.
+AgyDex opens on 任务 (Tasks). Select 全部调用 (All calls) to open the call history. Expand a conversation with 展开 and select 详情 for the thread, token count and command status of one call. The screenshot uses sample data.
 
 <p align="center">
   <picture>
@@ -252,19 +252,20 @@ In 调用记录 (Call history), expand a conversation with 展开 and select 详
 
 | Dashboard tab | Purpose |
 | --- | --- |
-| 用量概览 | See running and queued tasks across projects. The task list hides when idle. Filter usage by date and project, then switch between recent calls and conversations. |
-| 调用记录 | Filter by project, conversation, date and status. Expand calls to inspect the model, duration, tokens and effort. |
-| 项目权限 | Enable or disable delegation for each local Antigravity project. |
-| 运行策略 | Check the CLI version, path and login status. Choose the model, reasoning effort and thread policy. |
-| 插件设置 | Check and install GitHub releases, preview themes, adjust reminders and edit the tool description, Codex CLI prompt prefix and command template. Click 保存设置 to save preferences. |
+| 任务 | See running and queued tasks across projects. The live section hides when idle. Switch between recent calls and conversations below. |
+| 用量 | Filter input and output tokens, call counts, elapsed time and trends by date and project. |
+| 全部调用 | Filter by project, conversation, date and status. Expand calls to inspect the model, duration, tokens and effort. |
+| 设置 → 项目权限 | Enable or disable delegation for each local Antigravity project. |
+| 设置 → 运行策略 | Check the CLI version, path and login status. Choose the model, reasoning effort and thread policy. |
+| 设置 → 插件设置 | Check and install GitHub releases, preview themes, adjust reminders and edit the tool description, Codex CLI prompt prefix and command template. Click 保存设置 to save preferences. |
 
 运行环境 shows the detected CLI version. Expand CLI 路径 to see how AgyDex located the CLI and its full path. Automatic detection works for most installations. To choose among multiple installations, set `codexPath` in `~/.gemini/config/agydex.json` to the absolute path of the executable. Antigravity uses the fixed MCP tool name `codex_exec` for background delegations.
 
-In narrow windows, open 更多 to reach permissions, settings and policy. Each tab keeps its own filters. Opening 全部调用 from the overview carries the selected project and date range into the history.
+任务 (Tasks) and 用量 (Usage) keep separate filters. 全部调用 carries the selected project and date into the history. Use the back button to return to the original tab. The dashboard uses the colors and fonts supplied by Antigravity when available. To lock the panel to a light or dark theme, open 设置 → 插件设置.
 
 **Live tasks** · Click a task name to open its call, or the arrow to inspect activity and command counts. If the conversation is unknown, the dashboard shows only that call. Incremental updates preserve collapsed groups. A progress bar appears only when the CLI emits structured plan steps with completion states. It counts finished steps in the current plan, which can change. Progress tracking leaves the prompt untouched and makes no requests to the model.
 
-**Timeline** · Visible usage and history tabs poll for changes every second. Call numbers distinguish concurrent tasks in one conversation. Click a name to highlight the matching record. Narrow views retain task status. Expand a call for measured stages such as launch, command execution, file changes and finalization. Stages can overlap. Each record retains launch and the latest 47 stages, with an omission count. Commands with event IDs are deduplicated. Totals distinguish success, nonzero exits and unknown exit codes. Individual commands can fail even if the overall task completes.
+**Timeline** · Visible task, usage and history views poll for changes every second. Call numbers distinguish concurrent tasks in one conversation. Click a name to highlight the matching record. Narrow views retain task status. Expand a call for measured stages such as launch, command execution, file changes and finalization. Stages can overlap. Each record retains launch and the latest 47 stages, with an omission count. Commands with event IDs are deduplicated. Totals distinguish success, nonzero exits and unknown exit codes. Individual commands can fail even if the overall task completes.
 
 **Time reminders** · In 插件设置, set or disable the elapsed and quiet-time thresholds independently. Defaults are 15 minutes of runtime and 3 minutes without a new CLI event. The panel shows both reminders. Task cards also show the inactivity notice. These reminders never interrupt execution. New events clear the inactivity notice. Earlier records and commands without JSON events lack stage data and exit codes. Elapsed time alone never triggers an inactivity warning.
 
@@ -282,7 +283,7 @@ Save an empty prefix to turn it off. Existing threads keep their history. 恢复
 
 The [command editor](src/settings.mjs) takes one `codex exec` command with exactly one `--model {model}` and one `--effort {effort}`. Arguments are passed directly without a shell. Changes apply to subsequent calls.
 
-The overview uses exact counts for small values and scales larger ones by 10,000 (万) or 100 million (亿). Click the info button for exact totals and coverage, or select a bar for its interval. Input includes cached tokens. Total equals input plus output. Older records with only a total still count toward the sum. A dash means the breakdown is unavailable. Account quota covers all clients and prioritizes the weekly window. Click the top-right indicator to check the reset time or refresh the quota.
+The usage tab uses exact counts for small values and scales larger ones by 10,000 (万) or 100 million (亿). Click the info button for exact totals and coverage, or select a bar for its interval. Input includes cached tokens. Total equals input plus output. Older records with only a total still count toward the sum. A dash means the breakdown is unavailable. Account quota covers all clients and prioritizes the weekly window. Click the top-right indicator to check the reset time or refresh the quota.
 
 By default, AgyDex appends `--json` and reads the reply and usage directly from CLI events without creating a temporary reply file. Once a complete message marked `final_answer` is followed by a successful `turn.completed`, AgyDex returns the reply through the original `codex_exec` call. The card header stops timing at handoff. Expand the timeline to see background cleanup and total process time. Antigravity schedules delivery to the main model separately.
 

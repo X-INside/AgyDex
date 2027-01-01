@@ -1,4 +1,5 @@
-import {App,applyDocumentTheme,applyHostStyleVariables} from '@modelcontextprotocol/ext-apps';
+import {appearance} from './appearance.mjs';
+import {App} from '@modelcontextprotocol/ext-apps';
 import {version} from '../plugin.json';
 import {dashboardTools} from '../src/dashboard-tools.mjs';
 import {groupSessions,sessionName,sessionKey,sourceLabel,callerName,callerSource,mergeHistory,activityOnly} from './sessions.mjs';
@@ -41,9 +42,9 @@ function sum(rows,fn) {
   const values=rows.map(fn).filter(n=>n!=null);
   return values.length?values.reduce((a,b)=>a+b,0):null;
 }
-let rows=[],queue=[],days=7,tab='usage',page=0,policy,loaded=false;
-const periods={usage:7,records:7};
-const projects={usage:'',records:''};
+let rows=[],queue=[],days=7,tab='tasks',recordSource='tasks',page=0,policy,loaded=false;
+const periods={tasks:7,usage:7,records:7};
+const projects={tasks:'',usage:'',records:''};
 let grouped=false;
 const icon=id=>'<svg aria-hidden="true"><use href="#'+id+'"/></svg>';
 let expandOnce='',focusCall='',highlight='';
@@ -146,63 +147,53 @@ function cutoff() {
   const d=new Date();
   return new Date(d.getFullYear(),d.getMonth(),d.getDate()-days+1).getTime();
 }
-function setPopup(name,open) {
-  const trigger=$(name);
-  trigger.setAttribute('aria-expanded',String(open));
-  if(name==='quota') $('account').hidden=!open;
-  else $('secondary').classList.toggle('shown',open);
+function setQuota(open) {
+  $('quota').setAttribute('aria-expanded',String(open));
+  $('account').hidden=!open;
 }
-function closePopups() {
-  setPopup('quota',false);
-  setPopup('menu',false);
-}
-for(const name of ['menu','quota']) {
-  $(name).onclick=()=>{
-    const show=$(name).getAttribute('aria-expanded')!=='true';
-    closePopups();
-    if(show) setPopup(name,true);
-  };
-}
-root.addEventListener('pointerdown',e=>{
-  if(!e.target.closest('#quota,#account,#menu,#secondary')) closePopups();
-});
-root.addEventListener('focusin',e=>{
-  if(!e.target.closest('#quota,#account,#menu,#secondary')) closePopups();
+$('quota').onclick=()=>setQuota($('account').hidden);
+for(const event of ['pointerdown','focusin']) root.addEventListener(event,e=>{
+  if(!e.target.closest('#quota,#account')) setQuota(false);
 });
 document.addEventListener('keydown',e=>{
-  if(e.key!=='Escape') return;
-  for(const name of ['menu','quota']) if($(name).getAttribute('aria-expanded')==='true') {
-    closePopups();
-    $(name).focus();
+  if(e.key==='Escape'&&!$('account').hidden) {
+    setQuota(false);
+    $('quota').focus();
   }
 },{signal});
-matchMedia('(max-width:660px)').addEventListener('change',closePopups,{signal});
 
 function setTab(next,readEditor=true) {
-  const fromMenu=$('secondary').contains(document.activeElement)&&$('menu').offsetWidth;
-  closePopups();
+  setQuota(false);
+  if(next==='records'&&(tab==='tasks'||tab==='usage')) recordSource=tab;
   if(next!=='records') highlight='';
   tab=next;page=0;
-  const overview=tab==='usage',history=tab==='records';
-  if(tab in periods) {
+  const home=tab==='tasks',history=tab==='records';
+  const admin=!(tab in periods);
+  if(!admin) {
     setDays(periods[tab]);
     $('project').value=projects[tab];
   }
-  root.querySelectorAll('[data-tab]').forEach(el=>el.setAttribute('aria-pressed',el.dataset.tab===tab));
-  const secondary=$('secondary').querySelector('[aria-pressed=true]');
-  put('menuText',secondary?.textContent||'更多');
-  $('menu').classList.toggle('selected',!!secondary);
-  if(fromMenu) $('menu').focus();
+  const primary=history?recordSource:tab;
+  root.querySelectorAll('[data-tab]').forEach(el=>el.setAttribute('aria-pressed',String(el.dataset.tab===primary)));
+  $('preferences').setAttribute('aria-pressed',String(admin));
+  $('secondary').hidden=!admin;
   for(const id of ['access','policy','settings','usage']) $(id).hidden=tab!==id;
-  $('scope').hidden=$('records').hidden=!overview&&!history;
-  $('active').hidden=!overview||!$('tasks').childElementCount;
-  $('session').hidden=$('status').hidden=$('recordTitle').hidden=!history;
-  $('recentTabs').hidden=$('more').hidden=!overview;
+  $('scope').hidden=$('records').hidden=admin;
+  $('active').hidden=!home||!$('tasks').childElementCount;
+  $('session').hidden=$('status').hidden=$('recordTitle').hidden=$('back').hidden=!history;
+  put('back',recordSource==='usage'?'← 返回用量':'← 返回任务');
+  $('recentTabs').hidden=$('more').hidden=history;
+  // Both entry points use the same log, filters and event handlers.
+  (home?$('scope'):$('logTools')).prepend($('recentTabs'));
+  if(home) $('log').after($('logTools'));
+  else $('log').before($('logTools'));
+  root.dataset.view=tab;
   if(readEditor&&(tab==='settings'||tab==='policy')&&!editing()) loadSettings();
   if(tab==='access') readProjects();
   if(tab==='policy'&&!policy) readPolicy();
-  if(overview||history) local(loaded);
+  if(!admin) local(loaded);
   else clearTimeout(poll);
+  window.scrollTo(0,0);
   draw();
 }
 
@@ -290,9 +281,17 @@ function plot(records) {
   }
 }
 
+function elapsed(ms) {
+  if(ms==null) return '—';
+  const s=Math.max(0,Math.floor(ms/1000));
+  return (s>=3600?Math.floor(s/3600)+':':'')+pad(Math.floor(s/60)%60)+':'+pad(s%60);
+}
 function clocks() {
   const now=Date.now();
-  for(const el of root.querySelectorAll('[data-since]')) el.textContent=duration(now-Number(el.dataset.since));
+  for(const el of root.querySelectorAll('[data-since]')) {
+    const ms=now-Number(el.dataset.since);
+    el.textContent=el.hasAttribute('data-compact')?elapsed(ms):duration(ms);
+  }
   for(const el of root.querySelectorAll('[data-alert]')) {
     const row=liveRows.get(el.dataset.alert);
     const text=row?reminders(row,saved,now).join(' · '):'';
@@ -310,7 +309,7 @@ function activityTime(r) {
 function drawTasks() {
   const running=rows.filter(r=>r.status==='running');
   const list=$('tasks');
-  $('active').hidden=tab!=='usage'||!(running.length+queue.length);
+  $('active').hidden=tab!=='tasks'||!(running.length+queue.length);
   const open=new Set([...list.querySelectorAll('details[open]')].map(el=>el.dataset.id));
   const focus=document.activeElement;
   const focused=focus.closest('.task')?.dataset.id;
@@ -322,17 +321,21 @@ function drawTasks() {
     const start=queued?r.queuedAt:r.start;
     row.className='task'+(queued?' queued':'');
     row.dataset.id=r.id;
-    const info=queued?['#'+r.id.slice(0,8),clockTime(start)+' 加入队列']:[
-      callLabel(r),callerSource(r),r.caller?'主会话「'+sessionName(r)+'」':'',r.project,r.model,r.effort,routeLabel(r),
+    const info=queued?[r.project,'#'+r.id.slice(0,8)]:[
+      callLabel(r),callerSource(r),r.caller?'主会话「'+sessionName(r)+'」':'',routeLabel(r),
       clockTime(start)+' 开始',activityTime(r),commandSummary(r)
     ];
     const plan=!queued&&r.plan?'<progress aria-label="计划步骤" value="'+r.plan.done+'" max="'+r.plan.total+'"></progress>'+
       '<span>'+r.plan.done+' / '+r.plan.total+'</span>':'';
-    const activity=activities[r.activity];
-    row.innerHTML='<details><summary><span class="taskHead"><span class="badge">'+esc(state)+'</span><b>'+esc(name)+'</b></span>'+
-      '<span class="taskStats">'+(activity&&activity!==state?'<span>'+activity+'</span>':'')+plan+
-      '<time data-since="'+start+'"></time>'+icon('down')+'</span></summary>'+
-      '<div class="taskInfo">'+esc(info.filter(Boolean).join(' · '))+'</div></details>'+(queued?'':alertLine(r));
+    const meta=queued?clockTime(start)+' 加入队列':
+      [r.project,r.model,r.effort?.toUpperCase(),counts.get(r.session)>1?callLabel(r):''].filter(Boolean).join(' · ');
+    const activity=activities[r.activity]||'执行中';
+    const stage=activity===state?'':icon('terminal')+'<span>'+esc(activity)+'</span>';
+    row.innerHTML='<details><summary>'+icon(queued?'waiting':'brand')+'<b>'+esc(name)+'</b>'+
+      '<span class="badge">'+esc(state)+'</span><time data-since="'+start+'" data-compact></time>'+icon('down')+
+      '<span class="taskMeta">'+esc(meta)+'</span>'+
+      (queued||!(stage||plan)?'':'<span class="taskStats">'+stage+plan+'</span>')+
+      '</summary><div class="taskInfo">'+esc(info.filter(Boolean).join(' · '))+'</div></details>'+(queued?'':alertLine(r));
     const detail=row.firstElementChild;
     detail.dataset.id=r.id;
     detail.open=open.has(r.id);
@@ -363,17 +366,15 @@ function drawTasks() {
   clocks();
 }
 function draw() {
-  if(tab!=='usage'&&tab!=='records') return;
+  if(!(tab in periods)) return;
   const from=cutoff();
-  const overview=tab==='usage';
+  const overview=tab!=='records';
   const project=$('project').value;
   const session=overview?'':$('session').value;
   const selected=rows.filter(r=>r.start>=from&&(!project||r.project===project)&&
     (!session||(session==='unknown'?!r.session:sessionKey(r)===session)));
-  if(overview) {
-    drawTasks();
-    drawTotals(selected);
-  }
+  if(tab==='tasks') drawTasks();
+  if(tab==='usage') drawTotals(selected);
   drawLog(selected,overview);
   clocks();
 }
@@ -457,7 +458,9 @@ function disclosure(label) {
   return '<span class="fold"><span class="whenClosed">'+label+'</span><span class="whenOpen">收起</span>'+icon('down')+'</span>';
 }
 function table(items,overview) {
-  return '<div class="grid heading">'+cells(['时间',overview?'会话':'项目','类型 / 档位','状态','输入 Token','输出 Token',''])+'</div>'+items.map(r=>{
+  const compact=tab==='tasks'&&overview;
+  const heading=compact?'':'<div class="grid heading">'+cells(['时间',overview?'会话':'项目','类型 / 档位','状态','输入 Token','输出 Token',''])+'</div>';
+  return heading+items.map(r=>{
     const state=r.status;
     const status=replyStatus(r)||statuses[state];
     const t=r.tokens;
@@ -466,8 +469,12 @@ function table(items,overview) {
     const kind=(r.mode==='exec'?'执行':r.mode==='edit'?'修改':'审查')+' · '+r.effort;
     const caller=overview?'<span class="caller"><b title="'+name.replaceAll('"','&quot;')+'">'+name+'</b>'+ordinal+'</span>':cells([r.project]);
     const mark=state==='completed'?icon('check'):state==='running'?'':icon('alert');
-    return '<details data-call="'+r.id+'" data-key="call-'+r.id+'"><summary class="grid"><span>'+date(r.start)+(overview?'':ordinal)+'</span>'+caller+
-      cells([kind])+'<span class="state '+state+'">'+mark+status+'</span>'+cells([number(t?.input),number(t?.output)])+
+    const result='<span class="state '+state+'">'+mark+status+'</span>';
+    const summary=compact?
+      '<summary class="callRow"><span class="subject">'+caller+'<small>'+esc(r.project)+' · '+date(r.start)+'</small></span>'+
+      result+'<time>'+elapsed(r.end?r.end-r.start:null)+'</time>':
+      '<summary class="grid"><span>'+date(r.start)+(overview?'':ordinal)+'</span>'+caller+cells([kind])+result+cells([number(t?.input),number(t?.output)]);
+    return '<details data-call="'+r.id+'" data-key="call-'+r.id+'">'+summary+
       disclosure('详情')+'</summary><div class="breakdown">'+
       cells([callerSource(r)+' · '+callerName(r),...(r.caller?['主会话「'+sessionName(r)+'」']:[]),
         '#'+r.id.slice(0,8),r.project,kind,...(r.model?[r.model]:[]),status,
@@ -492,7 +499,7 @@ function sessionBlock(group) {
 function drawLog(selected,overview) {
   const recent=overview&&!grouped;
   // Carry expanded rows through live updates, but not into another view.
-  const layout=recent?'recent':tab;
+  const layout=tab+(recent?'-recent':'');
   const preserve=$('log').dataset.layout===layout&&!focusCall;
   $('log').dataset.layout=layout;
   $('log').classList.toggle('recent',recent);
@@ -501,15 +508,17 @@ function drawLog(selected,overview) {
   const filter=overview?'':$('status').value;
   const calls=selected.filter(({status})=>!filter||
     (filter==='other'?!['completed','running','blocked'].includes(status):status===filter));
-  const items=recent?calls:groupSessions(calls);
+  // Running tasks already have a live row on the home page.
+  const items=recent?(tab==='tasks'?calls.filter(r=>r.status!=='running'):calls):groupSessions(calls);
   put('recordTitle','调用记录 · '+calls.length+' 次');
   const size=overview?5:15;
   const pages=Math.ceil(items.length/size);
   page=Math.min(page,Math.max(pages-1,0));
-  $('pagination').hidden=pages<=1||tab==='usage';
+  $('pagination').hidden=pages<=1||overview;
   $('prev').disabled=!page;
   $('next').disabled=page>=pages-1;
   put('page',(page+1)+' / '+pages+' · '+calls.length+' 次调用');
+  $('log').hidden=!items.length&&calls.length>0;
   if(!items.length) {
     $('log').innerHTML='<div class="empty"><svg viewBox="0 0 24 24"><path d="M3 4v16h18M8 15V9m5 6V5m5 10v-4"/></svg><h3>' +
       (!loaded?'正在读取记录…':rows.length?'没有匹配的记录':'还没有插件调用记录')+'</h3><small>'+
@@ -553,7 +562,7 @@ function addCallOption(r) {
   if(![...$('session').options].some(o=>o.value===key)) $('session').add(new Option('未识别 · #'+r.id.slice(0,6),key));
 }
 function watchHistory() {
-  return !signal.aborted&&!document.hidden&&(tab==='usage'||tab==='records');
+  return !signal.aborted&&!document.hidden&&(tab in periods);
 }
 async function local(auto=false) {
   clearTimeout(poll);
@@ -565,7 +574,7 @@ async function local(auto=false) {
     const changedQueue=JSON.stringify(queue)!==JSON.stringify(data.queue??[]);
     queue=(data.queue??[]).filter(item=>!liveRows.has(item.id));
     if(!data.rows&&!data.changes) {
-      if(changedQueue&&tab==='usage') drawTasks();
+      if(changedQueue&&tab==='tasks') drawTasks();
       return;
     }
     for(const row of data.rows??data.changes) row.status=taskStatus(row.status);
@@ -576,7 +585,7 @@ async function local(auto=false) {
     liveRows.clear();
     for(const r of rows) if(r.status==='running') liveRows.set(r.id,r);
     if(live) {
-      if(tab==='usage') drawTasks();
+      if(tab==='tasks') drawTasks();
       for(const r of data.changes) {
         const detail=$('log').querySelector('[data-call="'+r.id+'"]');
         if(!detail) continue;
@@ -864,10 +873,15 @@ async function refresh() {
       return await Promise.all([loadSettings(),tab==='policy'&&readPolicy()]);
     }
     if(tab==='access') return await readProjects();
-    await Promise.all([local(),!editing()&&loadSettings(),tab==='usage'&&refreshQuota()]);
+    await Promise.all([local(),!editing()&&loadSettings(),tab!=='records'&&refreshQuota()]);
   } finally {$('refresh').disabled=false;}
 }
 root.querySelectorAll('[data-tab]').forEach(el=>el.onclick=()=>setTab(el.dataset.tab));
+$('preferences').onclick=()=>setTab('settings');
+$('back').onclick=()=>{
+  setTab(recordSource);
+  $('more').focus({preventScroll:true});
+};
 function setDays(n) {
   days=n;page=0;
   periods[tab]=n;
@@ -882,11 +896,12 @@ $('usageInfo').onclick=()=>{
 $('recent').onclick=()=>{grouped=false;draw();};
 $('grouped').onclick=()=>{grouped=true;draw();};
 $('more').onclick=()=>{
-  projects.records=projects.usage;
-  periods.records=periods.usage;
+  projects.records=projects[tab];
+  periods.records=periods[tab];
   $('session').value='';
   $('status').value='';
   setTab('records');
+  $('back').focus({preventScroll:true});
 };
 $('prev').onclick=()=>{page--;draw();};
 $('next').onclick=()=>{page++;draw();};
@@ -901,28 +916,7 @@ $('session').onchange=()=>{page=0;expandOnce=$('session').value;draw();};
 $('measure').onchange=draw;
 $('refresh').onclick=refresh;
 
-const systemTheme=matchMedia('(prefers-color-scheme: dark)');
-let hostTheme;
-function applyTheme() {
-  const auto=hostTheme||(systemTheme.matches?'dark':'light');
-  applyDocumentTheme($('followTheme').checked?auto:valueOf('theme'));
-}
-function theme(ctx) {
-  const variables=ctx?.styles?.variables;
-  if(variables) applyHostStyleVariables(variables);
-  if(ctx?.theme) hostTheme=ctx.theme;
-  else if(variables?.['--color-background-primary']) {
-    // Some hosts publish palette changes without a theme field.
-    const c=document.createElement('canvas').getContext('2d');
-    c.fillStyle='transparent';
-    c.fillStyle=variables['--color-background-primary'];
-    c.fillRect(0,0,1,1);
-    const [r,g,b,a]=c.getImageData(0,0,1,1).data;
-    if(a) hostTheme=.2126*r+.7152*g+.0722*b<128?'dark':'light';
-  }
-  applyTheme();
-}
-systemTheme.addEventListener('change',applyTheme,{signal});
+const {theme,apply:applyTheme}=appearance(()=>$('followTheme').checked?null:valueOf('theme'),signal);
 if(handoff) {
   const {editor,changes,revision}=handoff;
   // Restore only edited values. Keep the draft's original revision so a
