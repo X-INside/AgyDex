@@ -32,7 +32,7 @@ if(progress) {
   out({type:'item.started',item:{type:'command_execution',id:'0',command:'private command'}});
 }
 const value=increment?Number(fs.readFileSync('counter','utf8')):null;
-fs.writeFileSync(name+'.started',JSON.stringify({value,pid:process.pid,argv,thread}));
+fs.writeFileSync(name+'.started',JSON.stringify({value,pid:process.pid,argv,thread}),{flag:'wx'});
 await wait(gate);
 if(increment) fs.writeFileSync('counter',String(value+1));
 for(const [i,code] of codes.entries()){

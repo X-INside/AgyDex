@@ -5,6 +5,7 @@ import {digest} from './effort.mjs';
 import {tryLock} from './lock.mjs';
 import {releases} from './releases.mjs';
 import {scheduledIds} from './scheduler.mjs';
+import {releaseLock} from './ledger.mjs';
 import {userPaths} from './paths.mjs';
 
 // Public launchers copy and hash server.cjs, but skip all other new files.
@@ -78,8 +79,8 @@ function reconcile(root,store,folder,initial) {
       replace(installed.file,target);
       replace(receipt,digest(target));
       return 'updated';
-    } finally {release();}
-  } finally {unlock();}
+    } finally {releaseLock(release);}
+  } finally {releaseLock(unlock);}
 }
 
 // Only a selected backend may start tracking the pointer. Update probes run

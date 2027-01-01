@@ -95,10 +95,12 @@ test('write claims leave CLI permissions unchanged and still reject untracked ou
 test('prune dead owners, reserve an orphaned live CLI, fail closed on corruption',async t=>{
   const {dir,project}=fixture(t);
   const req=()=>({root:project,id:randomUUID()});
-  const old=req(),slot=await reserveSlot(old,dir);
+  // Emulate an actual pre-upgrade ticket, outside the unified ledger.
+  const old=req();
+  fs.mkdirSync(path.join(dir,'queue'),{recursive:true});
   const file=path.join(dir,'queue',old.id+'.json');
   const dead=2147483646;
-  const row=JSON.parse(fs.readFileSync(file,'utf8'));
+  const row={id:old.id,active:true,order:1,project:'project',queuedAt:Date.now(),...resources(project)};
   fs.writeFileSync(file,JSON.stringify({...row,owner:dead,child:process.pid}));
   const cancel=new AbortController();
   const next=reserveSlot({...req(),signal:cancel.signal},dir);
@@ -110,7 +112,6 @@ test('prune dead owners, reserve an orphaned live CLI, fail closed on corruption
   const fresh=await reserveSlot(req(),dir);
   assert.ok(!fs.existsSync(file));
   fresh.release();
-  slot.release();
   fs.writeFileSync(file,'{}');
   assert.equal(preflight(dir,()=>false).unknown,1);
   await assert.rejects(reserveSlot(req(),dir),/调度记录异常/);

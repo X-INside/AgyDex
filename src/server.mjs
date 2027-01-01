@@ -12,6 +12,7 @@ import {modelId,effortValue} from './options.mjs';
 import { resolveProject,offMessage } from './projects.mjs';
 import { consumeProof, runHook } from './context.mjs';
 import { cancelAll, runTask } from './run.mjs';
+import { recoverScheduler } from './scheduler.mjs';
 import { dashboard } from './dashboard.mjs';
 import { registerCards,ticket } from './cards.mjs';
 import { writesInput } from './resources.mjs';
@@ -171,6 +172,7 @@ async function main() {
     try {updateTool(readSettings());} catch { /* A busy file will be read on the next call. */ }
   });
   server.server.onclose=disconnect;
+  try {recoverScheduler();} catch {console.error('AgyDex will recheck the scheduler on the next request.');}
   process.stdin.once('end', disconnect);
   process.stdin.once('close', disconnect);
   process.on('SIGINT', () => { disconnect(); process.stdin.destroy(); });

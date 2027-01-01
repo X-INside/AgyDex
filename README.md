@@ -43,7 +43,7 @@ AgyDex 通过默认的工具描述告诉 Gemini，遇到大规模代码实现、
 
 ## Windows 快速安装
 
-需要支持插件的 Antigravity、可从 `PATH` 找到的 Node.js 22 或更高版本，以及已登录的 Codex CLI。默认使用 `gpt-6.3-astra` 的 `xhigh` 和 `max` 档位，可在「运行策略」选择账号支持的其他模型或档位。
+需要支持插件的 Antigravity、可从 `PATH` 找到的 Node.js（推荐 24 LTS，22 系列需 22.13+，23 系列需 23.4+），以及已登录的 Codex CLI。[统一调度器](src/scheduler.mjs)使用 [Node.js 内置 SQLite](https://nodejs.org/api/sqlite.html)，无需安装数据库服务。默认使用 `gpt-6.3-astra` 的 `xhigh` 和 `max` 档位，可在「运行策略」选择账号支持的其他模型或档位。
 
 ### 首次安装
 
@@ -59,7 +59,7 @@ Expand-Archive -LiteralPath .\AgyDex-Install.zip -DestinationPath "$HOME\.gemini
 <summary>复制给 Agent 的安装指令</summary>
 
 ```text
-请为当前 Windows 用户安装或更新 AgyDex。检查 Node.js 22+、Codex CLI 和登录状态。
+请为当前 Windows 用户安装或更新 AgyDex。检查 Node.js 内置 SQLite 是否可用（推荐 Node.js 24 LTS）、Codex CLI 和登录状态。
 从 https://github.com/X-INside/AgyDex/releases/latest 下载 AgyDex-Install.zip 和同名 .sha256 文件，核对 SHA-256。
 首次安装时解压到 ~/.gemini/config/plugins/。如果已安装 agydex，仅在有新版本时使用已安装的 scripts/hot-update.ps1 -Zip 更新。
 保留项目授权、设置和历史。不要自动开启项目、重启宿主或发起模型请求。遇到目录冲突或校验失败请停止并说明。
@@ -177,7 +177,13 @@ AgyDex 仅在你检查更新时访问 [GitHub Releases](https://github.com/X-INs
 
 [调度器](src/scheduler.mjs)优先处理较早的冲突写入，独立任务可使用空位。写入声明用于协调，CLI 的实际权限仍由沙箱决定。漏报文件、项目外进程或其他客户端直接改写不会受到保护。读取依赖上游生成的内容时，先等上游完成。自定义命令设置额外输出文件或工作目录时，请省略 `writes`。
 
-断开 MCP 连接或取消请求会撤销相应的等待任务，包括正在等待档位记录的任务。已启动的任务会收到停止请求，直到进程退出才释放名额与写入权。启动前再次检查项目授权。临时调度记录位于本机状态目录的 `queue/`，包含进程号、项目文件夹名、时间和路径摘要，不含任务原文、路径明文或回复。
+### 统一调度与异常恢复
+
+同一个本机状态目录共享一个调度器。MCP 进程提交请求，由当选的调度进程统一分配并发名额、写入范围和线程。原连接负责启动对应的 CLI 并异步回传结果。调度进程退出时，其他进程可以接管队列。任务启动前再次检查项目授权和写入范围。
+
+每项委派的 `callId` 只能登记一次。进程号登记成功后才向 CLI 发送任务正文。临时占用时只重试登记。取消或断开 MCP 连接会撤销相应等待任务，并向已启动的进程请求停止。只要 CLI 仍在运行，即使已回复或原连接异常退出，调度器仍保留写入权。等待启动的进程长时间失联后，旧授权失效。
+
+本机状态目录中的 `scheduler.sqlite` 按序记录编号、状态、进程号和时间。调度期间还保留项目文件夹名、线程池和写入路径摘要。`queue/` 为热更新和回滚中的旧入口保留临时占位，删除失败会继续清理。调度记录不保存任务正文、完整路径或回复。原连接崩溃后无法从调度记录还原正文或回复，未完成的请求会标记中断。请核对原任务再决定是否重新委派，新建的调用有独立编号。
 
 每次回传都有独立 `callId`。桌面端的每张任务卡会在收到回复时**自动显示该项原文和编号**。即使未展开详情，或 Antigravity 把较早的聊天回复折叠进「2 updates」，也能直接阅读和复制各项结果。长回复可在卡片内滚动，「复制」会复制全文。查看进展期间收到回复不会切换标签页。
 

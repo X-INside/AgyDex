@@ -16,6 +16,7 @@ import {preflight} from '../scripts/check-upgrade.mjs';
 import {execFile} from 'node:child_process';
 import {promisify} from 'node:util';
 import {describe} from '../src/releases.mjs';
+import {transaction} from '../src/ledger.mjs';
 
 const plugin=fileURLToPath(new URL('../',import.meta.url));
 const worker=new URL('./queue-worker.mjs',import.meta.url).href;
@@ -379,7 +380,9 @@ test('EOF drops a whole waiting connection without cancelling the owner on anoth
   assert.equal((await a.stats('history')).rows.length,1);
 });
 
-test('three MCP processes share three slots under burst load, never double-book a file or drop a result',async t=>{
+const rounds=Number(process.env.AGYDEX_STRESS_ROUNDS??1);
+assert.ok(Number.isInteger(rounds)&&rounds>0&&rounds<=1000);
+for(let round=1;round<=rounds;round++)test('three MCP processes share three slots under burst load, never double-book a file or drop a result #'+round,async t=>{
   const {a,open,openGate,start,exists,dir,get}=await setup(t);
   const clients=[a,...await Promise.all([open(false),open(false)])];
   const batch=async(i,gate)=>clients[i%3].launch({name:'job'+i,increment:i%4===0,gate},
@@ -411,10 +414,52 @@ test('three MCP processes share three slots under burst load, never double-book 
   }
   const {rows}=await a.stats('history');
   assert.equal(rows.length,all.length);
+  await until(()=>transaction(dir,db=>db.prepare("SELECT count(*) AS n FROM jobs WHERE phase='completed'").get().n,true)===all.length,'all terminal events recorded');
+  const events=transaction(dir,db=>db.prepare('SELECT id,phase FROM events ORDER BY seq').all(),true);
+  for(const {structuredContent:{callId}} of responses){
+    const chain=events.filter(e=>e.id===callId).map(e=>e.phase);
+    assert.deepEqual(chain.filter(s=>s!=='returned'),['queued','granted','running','completed']);
+    assert.ok(chain.filter(s=>s==='returned').length<=1);
+  }
+  assert.deepEqual(fs.readdirSync(path.join(dir,'queue')),[]);
   assert.equal(get('counter'),4);
   const edges=rows.flatMap(r=>[[r.start,1],[r.end,-1]]).sort((a,b)=>a[0]-b[0]||a[1]-b[1]);
   let running=0,peak=0;
   for(const [,change] of edges) peak=Math.max(peak,running+=change);
   assert.equal(peak,3);
   assert.ok(rows.every(r=>r.status==='completed'));
+});
+
+test('killing the elected MCP leaves other connections running and fences the interrupted queue entry',async t=>{
+  const {a,open,dir,start,openGate,exists,get}=await setup(t,1);
+  const leader=await open(),follower=await open();
+  // Identify the dedicated backend started for this isolated client.
+  const probe=await leader.launch({name:'probe'},[],randomUUID());
+  assert.equal((await probe.result).content[0].text,'answer probe');
+  await leader.status(probe,'completed');
+  const usage=path.join(dir,'usage',probe.prepared.structuredContent.callId+'.json');
+  const pid=JSON.parse(fs.readFileSync(usage,'utf8')).pid;
+  const owner=await a.launch({name:'original',increment:true,gate:'hold'},['counter']);
+  await start('original');
+  const lost=await leader.launch({name:'lost',increment:true},['counter']);
+  await leader.status(lost,'queued');
+  const last=await follower.launch({name:'survivor',increment:true},['counter']);
+  await follower.status(last,'queued');
+  const elected=()=>transaction(dir,db=>db.prepare('SELECT pid FROM dispatcher').get()?.pid,true);
+  assert.ok(Number.isSafeInteger(pid)&&pid>0&&pid!==process.pid);
+  assert.equal(elected(),pid);
+  process.kill(pid,'SIGKILL');
+  assert.equal((await lost.result).isError,true);
+  await follower.status(lost,'interrupted');
+  await until(()=>elected()!==pid,'a different dispatcher takes over');
+  await a.status(owner,'running');
+  assert.ok(!exists('lost.started')&&!exists('survivor.started'));
+  openGate('hold');
+  assert.equal((await owner.result).content[0].text,'answer original');
+  assert.equal((await last.result).content[0].text,'answer survivor');
+  await follower.status(last,'completed');
+  assert.equal(get('counter'),2);
+  assert.equal(get('original.started').thread,get('survivor.started').thread);
+  assert.equal(exists('lost.started'),false);
+  await until(()=>preflight(dir,()=>false).ready,'no scheduling claims remain after takeover');
 });

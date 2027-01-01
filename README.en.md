@@ -43,7 +43,7 @@ The payment investigation started second and finished first. With both cards exp
 
 ## Install on Windows
 
-You need Antigravity with plugin support, Node.js 22+ on `PATH`, and a signed-in Codex CLI. The default is `gpt-6.3-astra` with `xhigh` and `max`. Choose a model and level available to your account in 运行策略. The dashboard is in Chinese.
+You need Antigravity with plugin support, Node.js on `PATH` (24 LTS recommended, 22.13+ on Node 22 or 23.4+ on Node 23), and a signed-in Codex CLI. The [scheduler](src/scheduler.mjs) uses [built-in SQLite](https://nodejs.org/api/sqlite.html) without a separate database service. The default is `gpt-6.3-astra` with `xhigh` and `max`. Choose a model and level available to your account in 运行策略. The dashboard is in Chinese.
 
 ### First installation
 
@@ -59,7 +59,7 @@ Start Antigravity and open **AgyDex → 项目权限** to enable trusted local p
 <summary>Installation prompt for an agent</summary>
 
 ```text
-Install or update AgyDex for my Windows user. Check Node.js 22+, Codex CLI and login status.
+Install or update AgyDex for my Windows user. Check Node.js with built-in SQLite (24 LTS recommended), Codex CLI and login status.
 Download AgyDex-Install.zip and its .sha256 file from https://github.com/X-INside/AgyDex/releases/latest and verify the checksum.
 For a first install, extract the ZIP into ~/.gemini/config/plugins/. If agydex is installed, use its scripts/hot-update.ps1 -Zip only when a newer version is available.
 Preserve preferences, project permissions and history. Do not enable projects, restart the host or call a model. Stop and report any directory conflict or failed verification.
@@ -177,7 +177,13 @@ Set `writes` on `codex_exec` after preparing the desktop card. Include the same 
 
 The [scheduler](src/scheduler.mjs) gives priority to earlier conflicting writers and lets independent work use spare slots. The declarations coordinate jobs. Actual permissions follow the CLI sandbox. Undeclared files and changes made outside AgyDex remain unprotected. Wait for producers to finish before reading their outputs. Omit `writes` for a custom command that redirects output to a file or changes working directories.
 
-Disconnecting MCP or cancelling a request removes the corresponding waiters, including those awaiting the effort lock. Running jobs receive a stop request. Slots and write claims stay reserved through CLI exit. AgyDex rechecks project permission before launch. Temporary tickets in the local state directory's `queue/` contain process IDs, a project folder name, timing and path hashes. They omit raw paths, prompts and replies.
+### Shared scheduling and recovery
+
+MCP processes sharing a state directory submit requests to one elected dispatcher. It assigns slots, write claims and threads. The originating connection launches its CLI and delivers its reply asynchronously. Another process can take over scheduling if the dispatcher exits. AgyDex rechecks permissions and write claims before launch.
+
+Each `callId` can register only once. The CLI receives the prompt after its PID is committed. Temporary sharing errors retry registration only. Cancellation or disconnection removes the affected waiters and requests a stop for running jobs. Write claims stay reserved through CLI exit, including after an early reply or an owner crash. An unresponsive client can lose its pre-launch grant.
+
+The local `scheduler.sqlite` logs IDs, transitions, process IDs and timestamps in order. Active requests also store a project folder name and hashes for thread pools and write targets. Temporary markers in `queue/` support hot updates and rollback. Failed cleanup is retried. Scheduling records omit prompts, full paths and replies. A crash of the originating connection can lose in-memory inputs or results. Unfinished requests are marked interrupted. Check the original task before submitting another call with a new ID.
 
 Each invocation has a distinct `callId`. On the desktop, **each card automatically shows its own reply and ID** as soon as the reply arrives. You can read and copy it with the details closed, even when Antigravity groups earlier chat replies under “2 updates”. Scroll within a long reply or choose **复制** to copy the full text. Incoming replies leave the selected tab in place.
 

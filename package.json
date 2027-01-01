@@ -1,12 +1,12 @@
 {
   "name": "agydex",
-  "version": "1.0.2027010115",
+  "version": "1.0.2027010118",
   "private": true,
   "license": "MIT",
   "description": "Delegate tasks from Antigravity to the local Codex CLI over MCP.",
   "type": "module",
   "engines": {
-    "node": ">=22"
+    "node": ">=22.13.0 <23 || >=23.4.0"
   },
   "scripts": {
     "build": "node build.mjs",

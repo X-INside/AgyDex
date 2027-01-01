@@ -7,7 +7,7 @@ import {digest} from './effort.mjs';
 import {key} from './policy.mjs';
 import {offMessage} from './projects.mjs';
 import {cardHistory} from './usage.mjs';
-import {queuedTasks} from './scheduler.mjs';
+import {queuedTasks,previousStatus} from './scheduler.mjs';
 import {progressLog} from './progress.mjs';
 import metadata from '../plugin.json' with {type:'json'};
 
@@ -118,6 +118,8 @@ export function createCards(dir) {
     if(!entry) {
       const saved=cardHistory(id,dir);
       if(saved) return snapshot(saved);
+      const status=previousStatus(id,dir);
+      if(status)return {status};
       const waiting=queuedTasks(dir).find(job=>job.id===id);
       return waiting?{status:'queued',queuedAt:waiting.queuedAt,queueReason:waiting.queueReason}:{status:'expired'};
     }

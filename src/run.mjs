@@ -11,6 +11,7 @@ import { readSettings } from './settings.mjs';
 import { tryLock } from './lock.mjs';
 import { redact } from './redact.mjs';
 import { reserveSlot } from './scheduler.mjs';
+import { transient,releaseLock } from './ledger.mjs';
 import { applyScope } from './resources.mjs';
 import { cliHealth } from './progress.mjs';
 import {threadRequest,openThread,threadArgs} from './threads.mjs';
@@ -34,7 +35,7 @@ async function choose(params,dir,signal,slot) {
       continue;
     }
     try {return reserveEffort(params,dir);}
-    finally {release();}
+    finally {releaseLock(release);}
   }
 }
 
@@ -103,9 +104,9 @@ export async function runTask({cli,project,prompt,effort,context,model,signal,li
   const combined=signal?AbortSignal.any([controller.signal,signal]):controller.signal;
   const id=live?.callId??randomUUID();
   let slot;
-  const dispose=()=>{
+  const dispose=(status=combined.aborted?'cancelled':'failed')=>{
     if(!active.delete(controller)) return;
-    slot?.release();
+    slot?.release(status);
   };
   try {
     const request=threadRequest({project,context,continuation},dir);
@@ -127,7 +128,7 @@ export async function runTask({cli,project,prompt,effort,context,model,signal,li
       const routing=openThread(recovered?{pool:request.pool,fresh:true}:request,slot.lane,id,settings,args,dir);
       if(recovered) routing.route='recovered';
       combined.throwIfAborted();
-      return execute({cli,project,prompt,selection,args,routing,start,context,signal:combined,slot,dispose,
+      return execute({cli,project,prompt,selection,args,routing,start,context,signal:combined,slot,dispose,authorize,
         recover:()=>launch(true),settings,live:{...live,callId:id,queuedAt:slot.queuedAt}},dir);
     };
     return await launch();
@@ -138,7 +139,7 @@ export async function runTask({cli,project,prompt,effort,context,model,signal,li
   }
 }
 
-function execute({cli,project,prompt,selection,args,routing,start,recover,context,signal,live,slot,dispose,settings},dir) {
+function execute({cli,project,prompt,selection,args,routing,start,recover,context,signal,live,slot,dispose,settings,authorize},dir) {
   // Ask Codex for a JSONL event stream so input and output tokens are reported separately.
   // A custom command that already sets --json or -o keeps the plain stdout behaviour.
   const structured=!args.some(a=>a==='--json'||a==='-o'||a==='--output-last-message'||a.startsWith('--output-last-message='));
@@ -158,8 +159,10 @@ function execute({cli,project,prompt,selection,args,routing,start,recover,contex
     const log=diagnostics(usage);
     let answer='',stopped='',failure='',lines='',message='',cause='',turnFailed=false;
     let finalMessage=false,blocked=false,canReply=structured,replied=false,damaged=false,received=false;
+    let retry,sent=false;
     const stop=reason=>{
       if(stopped) return;
+      clearTimeout(retry);
       stopped=reason;
       stopTree(child);
     };
@@ -191,7 +194,7 @@ function execute({cli,project,prompt,selection,args,routing,start,recover,contex
       const completed=e?.type==='turn.completed';
       // A blocker is terminal only after clean CLI exit. Cancellation and failure take precedence.
       if(completed) blocked=managed&&isBlocked(message);
-      const handoff=completed&&!blocked&&canReply&&finalMessage&&atBoundary&&!damaged&&!failure&&!stopped&&!signal?.aborted
+      const handoff=sent&&completed&&!blocked&&canReply&&finalMessage&&atBoundary&&!damaged&&!failure&&!stopped&&!signal?.aborted
         &&child.exitCode===null&&child.signalCode===null;
       if(completed) {canReply=false;turnFailed=false;cause='';}
       usage.event(e,handoff);
@@ -216,6 +219,7 @@ function execute({cli,project,prompt,selection,args,routing,start,recover,contex
     child.once('error',e=>{failure='Cannot start Codex CLI: '+e.code;});
     child.stdin.on('error',e=>{if(e.code!=='EPIPE') failure='Codex stdin: '+e.code;});
     child.once('close',code=>{
+      clearTimeout(retry);
       signal?.removeEventListener('abort',abort);
       if(lines.trim()) events(lines);
       if(structured) answer=message;
@@ -224,15 +228,17 @@ function execute({cli,project,prompt,selection,args,routing,start,recover,contex
       // started task, an explicit continuation, or a generic CLI error.
       const missing=routing.prior&&diagnostic===
         `Error: thread/${routing.route}: thread/${routing.route} failed: no rollout found for thread id ${routing.prior.thread} (code -32600)`;
-      if(missing&&!routing.pinned&&!received&&!stopped&&!failure&&code===1&&!signal.aborted) {
-        try {resolve(recover());return;}
+      if(sent&&missing&&!routing.pinned&&!received&&!stopped&&!failure&&code===1&&!signal.aborted) {
+        try {slot.missingThread();resolve(recover());return;}
         catch(e) {usage.finish('failed');reject(e);return;}
       }
       const detail=missing?'Codex 本地线程已失效，未重新执行。':eventError({message:diagnostic},prompt,prefix);
       if(structured&&damaged&&!finalMessage&&!cause&&!failure&&code===0) failure='Incomplete Codex JSON stream.';
+      if(!sent&&!failure&&!stopped)failure='Codex 进程已退出，未发送任务。';
       const ok=!stopped && !failure && !turnFailed && code===0;
-      usage.finish(stopped?'cancelled':!ok?'failed':blocked?'blocked':'completed');
-      dispose();
+      const status=stopped&&signal.aborted?'cancelled':!ok?'failed':blocked?'blocked':'completed';
+      usage.finish(status);
+      dispose(status);
       // Late errors remain visible in the card and history. The original
       // MCP call has already returned and must never be answered twice.
       if(replied) return;
@@ -242,9 +248,26 @@ function execute({cli,project,prompt,selection,args,routing,start,recover,contex
     });
     // Keep the slot and write claims through close, including after an
     // early reply. Record the child before it receives the prompt.
-    try {slot.started(child.pid);}
-    catch {stop('Cannot record the active CLI.');return;}
-    child.stdin.end(prefix+prompt,'utf8');
-    if(signal?.aborted) abort();
+    // Keep this same child waiting on stdin during a short sharing conflict.
+    // Only the registration can retry. Sending the prompt is a one-way step.
+    const deadline=Date.now()+3000;
+    function register(attempt=0){
+      if(signal.aborted)return abort();
+      if(stopped||!child.pid||child.exitCode!==null||child.signalCode!==null)return;
+      try {
+        if(attempt){slot.validate();authorize?.();}
+        slot.started(child.pid);
+      }
+      catch(e){
+        if(transient(e)&&Date.now()<deadline){
+          retry=setTimeout(()=>register(attempt+1),Math.min(500,20*2**attempt));
+          return;
+        }
+        return stop('Codex 进程登记失败，未发送任务。'+(e.code??''));
+      }
+      sent=true;
+      child.stdin.end(prefix+prompt,'utf8');
+    }
+    register();
   });
 }
