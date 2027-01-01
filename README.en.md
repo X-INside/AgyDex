@@ -183,7 +183,11 @@ The [scheduler](src/scheduler.mjs) gives priority to earlier conflicting writers
 
 The global desktop plugin uses a [Sidecar](sidecars/dispatch/sidecar.json) to supervise the [execution service](src/executor.mjs). MCP saves requests in local SQLite and signals the service over an encrypted local channel. Multiple clients share a worker and the scheduler assigns concurrency slots, write claims and Codex threads. Write claims stay reserved until CLI exit, including after an early reply. When Sidecars are unavailable, including in workspace plugins and the agy CLI, MCP starts a detached worker on demand.
 
-**On disconnect**, queued and running work continues. Explicit cancellation removes a waiter or requests a stop. After a worker crash, the dispatcher resumes work only when it can confirm that no CLI PID was registered. It checks project permissions again before launch. If a PID was registered but no reliable result was saved, the task is marked interrupted. Check the outputs before commissioning more work.
+**MCP disconnect** · Queued and running tasks continue as long as the worker stays alive. Explicit cancellation removes a queued task or requests that a running task stop.
+
+**Closing the window on Windows** · To keep tasks running, enable **Run in background** in Antigravity before clicking ×. Choosing **Quit** or closing the last window with background mode off also stops the Sidecar and any Codex CLI processes it launched.
+
+**Reopening Antigravity** · If AgyDex saved a result before shutdown but had yet to send a notice, the Sidecar tries to notify the original conversation on startup. If Codex CLI started but no result was saved, AgyDex reports an interruption and does not retry. Check the outputs before resubmitting to avoid duplicate writes. The scheduler resumes a task only if it can confirm that no CLI PID was registered. It rechecks project permissions before launch.
 
 **Proactive delivery** · The connected client receives its reply asynchronously. After disconnect, the running desktop Sidecar can notify the original conversation through the [Agent API](https://antigravity.google/docs/sidecars/#agentapi) even with no MCP client connected. The notice contains a task ID and one-time retrieval arguments. Task text and replies stay out of command lines and notification logs. The original agent can immediately call `codex_exec` to collect the reply without starting Codex CLI. Waking an idle conversation may consume Antigravity model credits.
 
