@@ -1,0 +1,7 @@
+{
+  "display_name": "AgyDex 后台服务",
+  "description": "调度本地 Codex CLI，在 MCP 断线后通知原会话领取结果。",
+  "command": "node",
+  "args": ["launch.cjs"],
+  "restart_policy": "always"
+}

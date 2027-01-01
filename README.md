@@ -75,6 +75,8 @@ Expand-Archive -LiteralPath .\AgyDex-Install.zip -DestinationPath "$HOME\.gemini
 
 **委派规范** · 标准安装目录中的 `delegate-codex/SKILL.md` 随当前版本同步。队列有任务时会等到空闲，手动编辑过的文件会保留。首次安装或从旧版升级时，首次加载新版 MCP 服务后同步。已有会话可能缓存旧说明，可新建会话读取新版，无需重装插件。
 
+**后台服务** · 全局插件首次加载新版运行时，会把 [Sidecar](https://antigravity.google/docs/sidecars/#sidecars-in-plugins) 注册到 `sidecars/dispatch/`。在 Windows 版 Antigravity 2.43.1 中，无需重启即可发现并启动。可在「插件 → 已安装 → AgyDex → 自动化」查看。切换版本时启动器跟随当前运行时。回滚到不支持 Sidecar 的版本后它会停止调度，已启动的执行进程可继续收尾。
+
 如果提示**入口不兼容**，请等执行中和排队的任务结束，退出 Antigravity 和 agy。将 `plugins/agydex/` 备份到 `plugins/` 之外，再按[首次安装](#首次安装)解压完整安装包。配置文件 `~/.gemini/config/agydex.json` 和数据目录 `~/.gemini/config/agydex/` 独立于插件目录，替换插件时请保留它们。其他路径中的数据不会自动导入。
 
 <p align="center">
@@ -179,11 +181,13 @@ AgyDex 仅在你检查更新时访问 [GitHub Releases](https://github.com/X-INs
 
 ### 统一调度与异常恢复
 
-[独立后台服务](src/executor.mjs)按需启动。MCP 把委派写入本机 SQLite，后台服务负责排队、启动 CLI 和保存回复。一个状态目录共享一个调度器，统一分配并发名额、写入范围和 Codex 线程。CLI 退出前一直保留写入权，包括提前回传答案后的收尾阶段。
+桌面端的全局安装使用 [Sidecar](sidecars/dispatch/sidecar.json) 托管[后台执行服务](src/executor.mjs)。MCP 把任务写入本机 SQLite，通过加密的本机通道通知服务。多个会话共享执行进程，由调度器统一分配并发名额、写入范围和 Codex 线程。CLI 退出前一直保留写入权，包括提前回传后的收尾阶段。Sidecar 不可用时，工作区插件和 agy 命令行等环境会按需启动独立执行进程。
 
 **断线后**，排队和执行中的任务会继续。明确取消才会撤销排队或请求停止。后台服务异常退出时，只有能确认尚未登记 CLI 进程的任务才会继续调度，启动前会复查项目权限。已经登记进程却没有可靠结果的任务标为中断，避免重复写入。此时请先核对产物。
 
-**恢复连接后**，原卡片可用本项读取凭据取回回复。若宿主提供可用的 [Agent API](https://antigravity.google/docs/sidecars/#agentapi) 且能定位原调用会话，插件会自动发送一次领取通知。原会话按通知调用 `codex_exec` 即可拿到原结果，不启动 CLI。通知不含正文。无法主动通知或通知送达情况不明时，插件在原项目、原调用会话下一次通过验证的委派中附带待交付结果。无法验证会话时不跨连接补发。
+**主动回传** · 正常连接直接异步返回结果。原连接断开后，只要 Antigravity 桌面端与 Sidecar 在运行，即使没有 MCP 客户端在线，服务也能通过 [Agent API](https://antigravity.google/docs/sidecars/#agentapi) 通知原调用会话。通知只带任务编号和一次性领取参数，避免把正文或回复写入命令行和通知日志。原会话可立即调用 `codex_exec` 取回答复，无需重新委派。领取不启动 Codex CLI。代理消息可能唤醒空闲会话并消耗 Antigravity 模型额度。
+
+**断线补发** · 目标不可用、主动通知未确认或会话没有领取时，待交付结果会附在原项目、原调用会话下一次通过验证的委派中。子会话的回复只交给原子会话。无法确认身份时不会跨会话发送。原卡片仍可凭本项读取密钥取回回复。
 
 同一个 `callId` 的结果只允许一个连接领取。无卡片模式下，原会话断线后重发参数完全一致的未交付请求会接回原任务。已交付后重新委派会产生新任务。宿主未提供最终阅读回执，插件只能确认响应写入 MCP 传输通道。若宿主随后崩溃，请在原卡片查看回复。
 

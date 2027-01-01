@@ -181,7 +181,7 @@ test('Windows packages one ZIP and checksum for both update paths',{skip:process
   const {home,publish,check,install,store}=fixture(t);
   const source=path.join(home,'source');
   build(source);
-  for(const file of ['assets','README.md','README.en.md','LICENSE','scripts/package.ps1','scripts/hot-update.ps1']){
+  for(const file of ['assets','sidecars','README.md','README.en.md','LICENSE','scripts/package.ps1','scripts/hot-update.ps1']){
     fs.cpSync(path.join(root,file),path.join(source,file),{recursive:true});
   }
   fs.writeFileSync(path.join(source,'package.json'),JSON.stringify({name:'agydex',version:next}));

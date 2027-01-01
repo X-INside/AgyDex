@@ -21,6 +21,7 @@ import { writesInput } from './resources.mjs';
 import { continuationInput } from './threads.mjs';
 import { readReceipts } from './receipts.mjs';
 import { followSkill } from './skill.mjs';
+import { registerSidecar } from './registration.mjs';
 import metadata from '../plugin.json' with {type: 'json'};
 
 const server = new McpServer({ name: metadata.name, version: metadata.version });
@@ -145,6 +146,9 @@ const execTool=server.registerTool('codex_exec',{
 // Negotiate before the first tools/list. Headless clients keep the original
 // one-call schema. A long-running inline tool is only rendered on completion.
 server.server.oninitialized=()=>{
+  if(typeof AGYDEX_SIDECAR_FILES!=='undefined')try{
+    registerSidecar(process.env.PLUGIN_ROOT,__dirname,AGYDEX_SIDECAR_FILES);
+  }catch{console.error('AgyDex could not install the Sidecar. Using the local worker.');}
   service.begin();
   if(typeof AGYDEX_INITIAL_SKILL==='string') followSkill(process.env.PLUGIN_ROOT,__dirname,AGYDEX_INITIAL_SKILL,connection.signal);
   inline=!!server.server.getClientCapabilities()?.extensions?.['io.modelcontextprotocol/ui'];
@@ -156,6 +160,14 @@ server.server.oninitialized=()=>{
 async function main() {
   const [op, dir, ...flags] = process.argv.slice(2);
   if(op==='execute-service')return serveJobs();
+  if(op==='sidecar'){
+    if(!process.send||!process.env.PLUGIN_ROOT)throw Error('需要通过 AgyDex Sidecar 启动服务。');
+    process.once('disconnect',disconnect);
+    process.once('SIGTERM',disconnect);
+    process.once('SIGINT',disconnect);
+    background(connection.signal,true).begin();
+    return;
+  }
   if (op === 'hook') return runHook();
   if(op==='sync-skill'&&typeof AGYDEX_INITIAL_SKILL==='string') {
     followSkill(path.resolve(__dirname,'..'),null,AGYDEX_INITIAL_SKILL,connection.signal);

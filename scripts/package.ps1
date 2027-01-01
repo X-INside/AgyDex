@@ -19,6 +19,7 @@ $files = @(
     'assets/sessions-light.png', 'assets/sessions-dark.png',
     'skills/delegate-codex/SKILL.md', 'scripts/hot-update.ps1', 'dist/entry.cjs', 'dist/runtime.json',
     'dist/server.cjs', 'dist/app.html', 'dist/card.html',
+    'sidecars/dispatch/launch.cjs', 'sidecars/dispatch/sidecar.json',
     'dist/THIRD-PARTY.txt', 'LICENSE', 'README.md', 'README.en.md'
 )
 $archiveName = 'AgyDex-Install.zip'

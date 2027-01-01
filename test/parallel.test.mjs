@@ -13,10 +13,11 @@ import {digest,stateFile} from '../src/effort.mjs';
 import {tryLock} from '../src/lock.mjs';
 import {readSettings,saveSettings} from '../src/settings.mjs';
 import {preflight} from '../scripts/check-upgrade.mjs';
-import {execFile} from 'node:child_process';
+import {execFile,spawn} from 'node:child_process';
+import {once} from 'node:events';
 import {promisify} from 'node:util';
 import {describe} from '../src/releases.mjs';
-import {transaction} from '../src/ledger.mjs';
+import {transaction,alive} from '../src/ledger.mjs';
 
 const plugin=fileURLToPath(new URL('../',import.meta.url));
 const worker=new URL('./queue-worker.mjs',import.meta.url).href;
@@ -28,14 +29,46 @@ async function until(condition,description,ms=4500) {
   }
   assert.fail(description);
 }
-async function setup(t,maxConcurrent=3) {
+async function setup(t,maxConcurrent=3,installed=false) {
   const home=fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(),'agydex-queue-')));
   const project=path.join(home,'project'),config=path.join(home,'.gemini/config');
   const dir=path.join(config,'agydex'),id=randomUUID(),session=randomUUID();
   const file=name=>path.join(project,name),exists=name=>fs.existsSync(file(name));
   const clients=[];
+  let side;
+  const install=installed?path.join(config,'plugins','agydex'):plugin;
+  if(installed){
+    fs.mkdirSync(install,{recursive:true});
+    for(const f of ['dist/runtime.json','dist/server.cjs','dist/app.html','dist/entry.cjs','dist/card.html',
+      'dist/THIRD-PARTY.txt','skills/delegate-codex/SKILL.md','plugin.json','mcp_config.json','hooks.json']){
+      const dest=path.join(install,f);
+      fs.mkdirSync(path.dirname(dest),{recursive:true});
+      fs.copyFileSync(path.join(plugin,f),dest);
+    }
+  }
+  const env={HOME:home,USERPROFILE:home,CODEX_HOME:path.join(home,'.codex'),PLUGIN_ROOT:install};
+  const hostPid=()=>{
+    const name=fs.readdirSync(dir).find(s=>s.endsWith('.service.lock'));
+    if(!name)return;
+    try{
+      const pid=Number(fs.readdirSync(path.join(dir,name))[0].split('-')[0]);
+      if(alive(pid))return pid;
+    }catch{}
+  };
+  async function startSidecar(extra={}){
+    const entry=path.join(install,'sidecars/dispatch/launch.cjs');
+    assert.equal(fs.readFileSync(entry,'utf8'),fs.readFileSync(path.join(plugin,'sidecars/dispatch/launch.cjs'),'utf8'));
+    side=spawn(process.execPath,[entry],{cwd:path.dirname(entry),env:{...process.env,...env,...extra},windowsHide:true,
+      stdio:['ignore','ignore','inherit']});
+    await until(hostPid,'sidecar listening',8000);
+    return hostPid();
+  }
   t.after(async()=>{
     await Promise.allSettled(clients.map(c=>c.close()));
+    if(side&&side.exitCode===null&&side.signalCode===null){
+      const done=once(side,'exit');side.kill();await done;
+      await until(()=>!hostPid(),'sidecar stopped');
+    }
     // Detached CLI tails may close just after the early result.
     await until(()=>preflight(dir,()=>false).ready,'remaining tasks drained',12000);
     await fs.promises.rm(home,{recursive:true,force:true,maxRetries:10});
@@ -55,8 +88,8 @@ async function setup(t,maxConcurrent=3) {
   async function open(inline=true,extra={}) {
     const client=new Client({name:'test-host',version:'1'},{capabilities:inline?
       {extensions:{'io.modelcontextprotocol/ui':{mimeTypes:['text/html;profile=mcp-app']}}}:{}});
-    const transport=new StdioClientTransport({command:process.execPath,args:[path.join(plugin,'dist/entry.cjs')],
-      cwd:home,env:{HOME:home,USERPROFILE:home,CODEX_HOME:path.join(home,'.codex'),PLUGIN_ROOT:plugin,...extra},stderr:'pipe'});
+    const transport=new StdioClientTransport({command:process.execPath,args:[path.join(install,'dist/entry.cjs')],
+      cwd:home,env:{...env,...extra},stderr:'pipe'});
     transport.stderr.resume();
     await client.connect(transport);
     clients.push(client);
@@ -92,7 +125,7 @@ async function setup(t,maxConcurrent=3) {
   }
   const a=await open();
   await a.enable(true);
-  return {a,open,openGate,start,get,exists,dir,project,session,limit,home};
+  return {a,open,openGate,start,get,exists,dir,project,session,limit,home,install,startSidecar,hostPid};
 }
 
 test('shared thread pool grows on actual overlap, reuses idle lanes and waits for a pinned call across servers',async t=>{
@@ -393,17 +426,24 @@ test('EOF keeps queued headless requests under write and capacity constraints',a
 // deterministic CLI. The fake host records notifications, never real chats.
 const mailRow=(dir,id)=>transaction(dir,db=>db.prepare('SELECT * FROM mail WHERE id=?').get(id),true);
 const startedCount=(dir,id)=>transaction(dir,db=>db.prepare("SELECT count(*) AS n FROM events WHERE id=? AND phase='running'").get(id).n,true);
-function agentFixture(home,session,fail=false){
+function agentFixture(home,session,fail=false,cwd=home){
   fs.mkdirSync(path.join(home,'.gemini','antigravity','brain',session),{recursive:true});
-  const events=path.join(home,'notifications.jsonl');
-  fs.writeFileSync(path.join(home,'agentapi'),`
+  const events=path.join(cwd,'notifications.jsonl');
+  fs.writeFileSync(path.join(cwd,'agentapi'),`
     const fs=require('node:fs');
     const [command,target,body]=process.argv.slice(2);
-    if(command==='get-conversation-metadata')console.log(JSON.stringify({conversation_id:target}));
+    if(command==='get-conversation-metadata'){
+      const metadata={rootConversationId:target};
+      if(process.env.TEST_WRONG_PROJECT){
+        metadata.projectId='wrong-project';
+        fs.writeFileSync('checked','1');
+      }
+      console.log(JSON.stringify({response:{conversationMetadata:{metadata}}}));
+    }
     else if(command==='send-message'){
       fs.appendFileSync('notifications.jsonl',JSON.stringify({target,body})+'\\n');
       if(${fail})process.exit(1);
-      console.log('{}');
+      console.log(JSON.stringify({response:{sendMessage:{recipientId:target,content:body}}}));
     }else process.exit(2);`);
   return {env:{ANTIGRAVITY_AGENTAPI_EXE:process.execPath,ANTIGRAVITY_LS_ADDRESS:'offline-fixture'},
     sent:()=>fs.existsSync(events)?fs.readFileSync(events,'utf8').trim().split('\n').map(s=>JSON.parse(s)):[]};
@@ -599,10 +639,95 @@ test('reconnect skips damaged ciphertext without replay or starvation of another
   for(const id of ids)assert.equal(startedCount(dir,id),1);
 });
 
+test('Sidecar handles concurrent gateways, queued writes, live cards and proactive offline delivery with no MCP process',async t=>{
+  const {a,open,start,startSidecar,home,dir,openGate,get,install,session}=await setup(t,3,true);
+  const fixture=agentFixture(home,session,false,install);
+  const pid=await startSidecar(fixture.env);
+  const b=await open();
+  const one=await a.launch({name:'writer1',gate:'hold1',increment:true,progress:true},['counter']);
+  await start('writer1');
+  const id1=one.prepared.structuredContent.callId;
+  const two=await b.launch({name:'writer2',increment:true},['counter']);
+  await b.status(two,'queued');
+  const id2=two.prepared.structuredContent.callId;
+  const worker=mailRow(dir,id1).worker;
+  assert.equal(mailRow(dir,id2).worker,worker,'one shared worker for independent MCP backends');
+  assert.equal((await b.state(two)).queueReason,'resource');
+  const progress=await a.call('codex_card_progress',{view:one.view,details:true});
+  assert.match(JSON.stringify(progress.structuredContent.feed),/Wolfram/);
+  const parallel=await b.launch({name:'parallel'},[]);
+  assert.equal((await parallel.result).content[0].text,'answer parallel');
+  assert.equal(mailRow(dir,parallel.prepared.structuredContent.callId).worker,worker);
+  await Promise.all([a.client.close(),b.client.close()]);
+  await Promise.all([one.result,two.result]);
+  openGate('hold1');
+  await until(()=>[id1,id2].every(id=>mailRow(dir,id).delivery==='notified'),'autonomous notification',12500);
+  assert.equal(get('counter'),2);
+  assert.equal(get('writer1.started').thread,get('writer2.started').thread);
+  assert.equal(fixture.sent().length,2);
+  for(const id of [id1,id2]){
+    assert.equal(startedCount(dir,id),1);
+    assert.equal(mailRow(dir,id).sender,pid);
+  }
+  const c=await open();
+  for(const notice of fixture.sent()){
+    assert.equal(notice.target,session);
+    const args=JSON.parse(notice.body.match(/\{.+\}/u)[0]);
+    const redeem=()=>c.call('codex_exec',c.signed('exec',args));
+    const reply=await redeem();
+    assert.ok(!reply.isError);
+    assert.ok(notice.body.includes(reply.structuredContent.callId));
+    assert.equal((await redeem()).isError,true);
+  }
+  assert.equal(fixture.sent().length,2);
+});
+
+test('Sidecar refuses a host project mismatch and leaves the result for verified fallback',async t=>{
+  const {a,open,start,startSidecar,openGate,dir,home,install,session}=await setup(t,3,true);
+  const fixture=agentFixture(home,session,false,install);
+  const job=await a.launch({name:'mismatch',gate:'done'},[]);
+  await start('mismatch');
+  await a.client.close();
+  await job.result;
+  openGate('done');
+  const id=job.prepared.structuredContent.callId;
+  await until(()=>mailRow(dir,id).result,'offline result');
+  await startSidecar({...fixture.env,TEST_WRONG_PROJECT:'1'});
+  await until(()=>fs.existsSync(path.join(install,'checked')),'host metadata checked');
+  await sleep(300);
+  assert.equal(fixture.sent().length,0);
+  const b=await open();
+  const response=await b.call('codex_card',b.signed('card',{title:'next',prompt:'new'}));
+  assert.match(response.content[1].text,/answer mismatch/);
+  assert.equal(startedCount(dir,id),1);
+});
+
+test('Sidecar supervisor restarts after a crash while the worker completes exactly once',async t=>{
+  const {a,start,startSidecar,hostPid,openGate,get,dir,home,install,session}=await setup(t,3,true);
+  const fixture=agentFixture(home,session,false,install);
+  const pid=await startSidecar(fixture.env);
+  const job=await a.launch({name:'recovered',increment:true,gate:'resume'},['counter']);
+  await start('recovered');
+  const id=job.prepared.structuredContent.callId;
+  await a.client.close();
+  await job.result;
+  assert.ok(pid>0&&pid!==process.pid);
+  process.kill(pid,'SIGKILL');
+  await until(()=>hostPid()&&hostPid()!==pid,'supervisor recovery',9000);
+  openGate('resume');
+  await until(()=>mailRow(dir,id).delivery==='notified','delivery after recovery',11500);
+  assert.equal(mailRow(dir,id).sender,hostPid());
+  assert.equal(get('counter'),1);
+  assert.equal(fixture.sent().length,1);
+  assert.equal(startedCount(dir,id),1);
+});
+
 const rounds=Number(process.env.AGYDEX_STRESS_ROUNDS??1);
 assert.ok(Number.isInteger(rounds)&&rounds>0&&rounds<=1000);
 for(let round=1;round<=rounds;round++)test('three MCP processes share three slots under burst load, never double-book a file or drop a result #'+round,async t=>{
-  const {a,open,openGate,start,exists,dir,get}=await setup(t);
+  const supervised=process.env.AGYDEX_STRESS_SIDECAR==='1';
+  const {a,open,openGate,start,exists,dir,get,startSidecar}=await setup(t,3,supervised);
+  if(supervised)await startSidecar();
   const clients=[a,...await Promise.all([open(false),open(false)])];
   const batch=async(i,gate)=>clients[i%3].launch({name:'job'+i,increment:i%4===0,gate},
     [i%4===0?'counter':'file-'+i],randomUUID());
@@ -624,6 +749,7 @@ for(let round=1;round<=rounds;round++)test('three MCP processes share three slot
   const responses=await Promise.all(all.map(j=>j.result));
   for(const [i,r] of responses.entries()) assert.equal(r.content?.[0].text,'answer job'+i,JSON.stringify(r));
   assert.equal(new Set(responses.map(r=>r.structuredContent.callId)).size,all.length);
+  if(supervised)assert.equal(new Set(responses.map(r=>mailRow(dir,r.structuredContent.callId).worker)).size,1);
   try {await until(()=>preflight(dir,()=>false).ready,'all tickets released');}
   catch(e) {
     const queue=fs.readdirSync(path.join(dir,'queue'));

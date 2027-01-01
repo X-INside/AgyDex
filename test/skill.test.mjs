@@ -9,6 +9,7 @@ import {setTimeout as sleep} from 'node:timers/promises';
 import {releases,describe} from '../src/releases.mjs';
 import {reserveSlot} from '../src/scheduler.mjs';
 import {followSkill,skillBanner} from '../src/skill.mjs';
+import {registerSidecar} from '../src/registration.mjs';
 
 const repo=fileURLToPath(new URL('../',import.meta.url));
 const rel='skills/delegate-codex/SKILL.md';
@@ -45,6 +46,26 @@ function fixture(t,initial=live) {
   };
   return {root,file,candidate,watch,store,until};
 }
+
+test('Sidecar registration is limited to the selected global runtime and preserves existing files',async t=>{
+  const {root,candidate,store}=fixture(t);
+  const files=['launch.cjs','sidecar.json'].map(name=>read(path.join(repo,'sidecars/dispatch',name)));
+  const registration=path.join(root,'sidecars/dispatch/sidecar.json');
+  registerSidecar(candidate,path.join(candidate,'dist'),files);
+  assert.ok(!fs.existsSync(path.join(candidate,'sidecars')));
+  const next=await store.change(candidate,async probe=>{
+    registerSidecar(root,probe.folder,files);
+    assert.ok(!fs.existsSync(registration));
+  });
+  registerSidecar(root,store.base.folder,files);
+  assert.ok(!fs.existsSync(registration));
+  registerSidecar(root,next.folder,files);
+  assert.equal(read(registration),files[1]);
+  assert.equal(read(path.join(path.dirname(registration),'launch.cjs')),files[0]);
+  fs.writeFileSync(registration,'custom');
+  registerSidecar(root,next.folder,files);
+  assert.equal(read(registration),'custom');
+});
 
 test('a skill-only update is verified before activation and rolls back with the selected runtime',async t=>{
   const {root,file,candidate,watch,store,until}=fixture(t);

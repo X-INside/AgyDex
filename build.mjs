@@ -9,8 +9,10 @@ process.chdir(path.dirname(fileURLToPath(import.meta.url)));
 const result = await build({
   entryPoints: ['src/server.mjs'], outfile: 'dist/server.cjs',
   bundle: true, platform: 'node', target: 'node22', format: 'cjs',
-  banner: {js:skillBanner(fs.readFileSync('src/delegate-codex/SKILL.md','utf8'))},
-  define: {AGYDEX_INITIAL_SKILL:JSON.stringify(fs.readFileSync('skills/delegate-codex/SKILL.md','utf8'))},
+  banner: {js:skillBanner(fs.readFileSync('src/delegate-codex/SKILL.md','utf8'))+'\n// AgyDex Sidecar v1'},
+  define: {
+    AGYDEX_SIDECAR_FILES:JSON.stringify(['launch.cjs','sidecar.json'].map(file=>fs.readFileSync('sidecars/dispatch/'+file,'utf8'))),
+    AGYDEX_INITIAL_SKILL:JSON.stringify(fs.readFileSync('skills/delegate-codex/SKILL.md','utf8'))},
   minify: true, legalComments: 'inline', metafile: true,
 });
 const gateway = await build({

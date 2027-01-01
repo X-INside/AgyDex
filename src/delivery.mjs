@@ -42,9 +42,9 @@ async function agent(command,...args) {
   try{return JSON.parse(stdout);}catch{return {text:stdout};}
 }
 const notice=(id,receipt,inline)=>
-  'AgyDex 断线任务 '+id+' 已有结果。请调用一次 codex_exec，参数为 '+
+  'AgyDex 断线任务 '+id+' 已有结果。请立即调用一次 codex_exec 领取，参数为 '+
   JSON.stringify(inline?{card:receipt,effort:'xhigh'}:{prompt:'[AGYDEX_RESULT] '+receipt,effort:'xhigh'})+
-  '。此调用只领取已保存的原结果，无需重新委派。';
+  '。只读取原结果，不启动新任务。无需先建卡片，请勿重新委派。';
 
 // Claim before sending. A crash or timeout after the handoff is ambiguous.
 // Keep it retrievable but never blindly send a second notification.
@@ -63,6 +63,10 @@ export async function pollOutbox(send=agent){
       checkProject(input.project);
       const meta=await send('get-conversation-metadata',target);
       if(!meta||meta.error||meta.conversation_id&&meta.conversation_id!==target)continue;
+      const info=meta.response?.conversationMetadata?.metadata;
+      if(!info&&meta.conversation_id!==target)continue;
+      if(info?.rootConversationId&&digest(info.rootConversationId.toLowerCase())!==input.context.session)continue;
+      if(info?.projectId&&info.projectId!==input.project.id)continue;
       checkProject(input.project);
       const claimed=store(db=>db.prepare("UPDATE mail SET delivery='sending',sender=? WHERE id=? AND delivery='pending' AND expires>?")
         .run(process.pid,row.id,Date.now()).changes);
@@ -70,7 +74,9 @@ export async function pollOutbox(send=agent){
       let state='uncertain';
       try {
         const sent=await send('send-message',target,notice(row.id,row.receipt,!!row.card));
-        state=sent?.error?'pending':'notified';
+        const actual=sent?.response?.sendMessage?.recipientId;
+        if(sent?.error)state='pending';
+        else if(!actual||actual===target)state='notified';
       } catch(e) {if(['ENOENT','EACCES','EAGAIN'].includes(e.code))state='pending';}
       store(db=>db.prepare("UPDATE mail SET delivery=?,sender=? WHERE id=? AND delivery='sending' AND sender=?")
         .run(state,state==='pending'?null:process.pid,row.id,process.pid));

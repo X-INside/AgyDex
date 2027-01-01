@@ -75,6 +75,8 @@ Panels running v1.0.2026123120 or later automatically load the new interface aft
 
 **Delegation instructions** · In the standard installation directory, `delegate-codex/SKILL.md` follows the active version once the queue is idle. Local edits are preserved. On first install or upgrade from an older version, sync starts when the new MCP service loads. If a conversation has cached the old instructions, open a new conversation. No reinstall is needed.
 
+**Background service** · On first activation in a global plugin, AgyDex registers a [Sidecar](https://antigravity.google/docs/sidecars/#sidecars-in-plugins) in `sidecars/dispatch/`. Antigravity 2.43.1 on Windows picked it up without restarting. Look under Plugins → Installed → AgyDex → Automations. The launcher follows the selected runtime. Rolling back to a version without Sidecar support stops new dispatches from that launcher. Existing workers can finish.
+
 If the updater reports an **incompatible launcher**, let active and queued tasks finish, then exit Antigravity and agy. Back up `plugins/agydex/` outside `plugins/` and follow the [first installation](#first-installation) instructions to extract the full package. Keep the separate configuration file `~/.gemini/config/agydex.json` and data directory `~/.gemini/config/agydex/`. AgyDex does not import data from other paths.
 
 <p align="center">
@@ -179,11 +181,13 @@ The [scheduler](src/scheduler.mjs) gives priority to earlier conflicting writers
 
 ### Shared scheduling and recovery
 
-MCP records each accepted request in SQLite. An independent [background service](src/executor.mjs) starts on demand, queues the work, runs the CLI and saves the reply. One elected dispatcher per state directory assigns concurrency slots, write claims and Codex threads. Write claims stay reserved until CLI exit, even after an early reply.
+The global desktop plugin uses a [Sidecar](sidecars/dispatch/sidecar.json) to supervise the [execution service](src/executor.mjs). MCP saves requests in local SQLite and signals the service over an encrypted local channel. Multiple clients share a worker and the scheduler assigns concurrency slots, write claims and Codex threads. Write claims stay reserved until CLI exit, including after an early reply. When Sidecars are unavailable, including in workspace plugins and the agy CLI, MCP starts a detached worker on demand.
 
 **On disconnect**, queued and running work continues. Explicit cancellation removes a waiter or requests a stop. After a worker crash, the dispatcher resumes work only when it can confirm that no CLI PID was registered. It checks project permissions again before launch. If a PID was registered but no reliable result was saved, the task is marked interrupted. Check the outputs before commissioning more work.
 
-**On reconnect**, the original card can retrieve its saved reply with its access key. If the host exposes the [Agent API](https://antigravity.google/docs/sidecars/#agentapi) and the original caller can be identified, AgyDex sends that conversation a one-time notice. The notice gives the agent a `codex_exec` call that retrieves the original reply without launching the CLI. It contains no task or reply text. If proactive delivery is unavailable or uncertain, the next verified delegation from the same project and caller carries pending replies. Unverified sessions cannot receive cross-connection deliveries.
+**Proactive delivery** · The connected client receives its reply asynchronously. After disconnect, the running desktop Sidecar can notify the original conversation through the [Agent API](https://antigravity.google/docs/sidecars/#agentapi) even with no MCP client connected. The notice contains a task ID and one-time retrieval arguments. Task text and replies stay out of command lines and notification logs. The original agent can immediately call `codex_exec` to collect the reply without starting Codex CLI. Waking an idle conversation may consume Antigravity model credits.
+
+**Fallback** · If the host is unavailable, notification delivery is uncertain or a reply remains unclaimed, the next verified delegation from the same project and caller carries pending replies. Child results belong to the originating child. Unverified conversations cannot receive cross-connection deliveries. The original card can still retrieve the result with its access key.
 
 Only one connection can claim a result for a given `callId`. After a headless client disconnects, retrying an undelivered request with identical arguments in the same verified scope reattaches to the original task. Submitting again after delivery starts a new task. AgyDex can confirm a write to the MCP transport. If the host crashes before displaying that response, check the original card.
 
