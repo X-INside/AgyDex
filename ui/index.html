@@ -12,6 +12,8 @@
   <symbol id="down" viewBox="0 0 24 24"><path d="M6 9l6 6 6-6"/></symbol>
   <symbol id="reload" viewBox="0 0 24 24"><path d="M20 10a8.3 8.3 0 1 0-.8 6M20 4v6h-6"/></symbol>
   <symbol id="folder" viewBox="0 0 24 24"><path d="M2 6q0-2 2-2h5l3 3h8q2 0 2 2v9q0 2-2 2H4q-2 0-2-2zM2 10h20"/></symbol>
+  <symbol id="conversation" viewBox="0 0 24 24"><path d="M5 4h14q2 0 2 2v10q0 2-2 2H9l-5 3v-3q-1 0-1-2V6q0-2 2-2Z"/></symbol>
+  <symbol id="filter" viewBox="0 0 24 24"><path d="M3 6h18M6 12h12M9 18h6"/></symbol>
   <symbol id="calendar" viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M7 3v4m10-4v4M3 10h18"/></symbol>
   <symbol id="alert" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7.5v5m0 3.7v-.1"/></symbol>
   <symbol id="check" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M8 12l2.8 2.8L16 9.5"/></symbol>
@@ -19,7 +21,7 @@
 <main>
 <header>
   <h1>AgyDex</h1>
-  <nav aria-label="视图">
+  <nav class="tabStrip" aria-label="视图">
     <button data-tab="tasks" aria-pressed="true">任务</button>
     <button data-tab="usage" aria-pressed="false">用量</button>
     <button id="preferences" aria-pressed="false" aria-controls="secondary">设置</button>
@@ -38,21 +40,24 @@
   </div>
 </header>
 <nav id="secondary" aria-label="设置分类" hidden>
-  <button data-tab="access" aria-pressed="false">项目权限</button>
-  <button data-tab="policy" aria-pressed="false">运行策略</button>
-  <button data-tab="settings" aria-pressed="false">插件设置</button>
+  <button data-tab="access" aria-controls="access" aria-pressed="false">项目权限</button>
+  <button data-tab="policy" aria-controls="policy" aria-pressed="false">运行策略</button>
+  <button data-tab="settings" aria-controls="settings" aria-pressed="false">插件设置</button>
 </nav>
 <p id="warning" role="alert" hidden></p>
 <section id="active" aria-label="所有项目的进行中任务" hidden><div id="tasks"></div></section>
 <section id="scope" class="between">
-  <div id="recentTabs" class="row" role="group" aria-label="最近记录显示方式"><button id="recent" aria-pressed="true">最近调用</button><button id="grouped" aria-pressed="false">按会话</button></div>
-  <button id="back" class="link" hidden>← 返回任务</button>
+  <div id="historyTabs" class="row tabStrip" role="group" aria-label="调用记录显示方式">
+    <button id="chronological" aria-pressed="true">按时间</button>
+    <button id="grouped" aria-pressed="false">按会话</button>
+    <small id="historyCount"></small>
+  </div>
   <div class="filters">
     <label class="picker"><svg><use href="#folder"/></svg><select id="project" aria-label="筛选项目"><option value="">全部项目</option></select></label>
-    <select id="session" aria-label="筛选会话" hidden><option value="">全部会话</option></select>
+    <label class="picker" id="sessionPicker"><svg><use href="#conversation"/></svg><select id="session" aria-label="筛选会话"><option value="">全部会话</option></select></label>
     <label class="picker"><svg><use href="#calendar"/></svg><select id="period" aria-label="统计周期"><option value="1">今天</option><option value="7" selected>近 7 天</option><option value="30">近 30 天</option><option value="0">全部时间</option></select></label>
     <button id="clearBucket" class="link" hidden></button>
-    <select id="status" aria-label="按状态筛选" hidden><option value="">全部状态</option><option value="completed">已完成</option><option value="running">执行中</option><option value="blocked">任务受阻</option><option value="other">失败或中止</option></select>
+    <label class="picker" id="statusPicker"><svg><use href="#filter"/></svg><select id="status" aria-label="按状态筛选"><option value="">全部状态</option><option value="completed">已完成</option><option value="running">执行中</option><option value="blocked">任务受阻</option><option value="other">失败或中止</option></select></label>
   </div>
 </section>
 <section id="usage" hidden>
@@ -109,7 +114,7 @@
     </div>
   </article>
   <article id="distribution" class="analysis" aria-label="用量分布">
-    <nav id="usageGroups" aria-label="用量分组">
+    <nav id="usageGroups" class="tabStrip" aria-label="用量分组">
       <button id="byProject" aria-pressed="true">按项目</button>
       <button id="byModel" aria-pressed="false">按模型与档位</button>
     </nav>
@@ -128,11 +133,9 @@
     </div>
   </article>
 </section>
-<section id="records">
-  <h2 id="recordTitle" hidden>调用记录</h2>
+<section id="records" aria-label="调用记录">
   <article id="log"></article>
-  <button id="more" class="link">全部调用 <span>→</span></button>
-  <div id="pagination" class="row" hidden><button id="prev">上一页</button><small id="page"></small><button id="next">下一页</button></div>
+  <div id="pagination" class="row" hidden><button id="prev">上一页</button><small id="page" aria-live="polite"></small><button id="next">下一页</button></div>
 </section>
 <section id="access" hidden>
 <div class="between"><h2>项目权限</h2><span id="enabledCount" class="tag"></span></div>
@@ -227,7 +230,7 @@
 <div><span>MCP 工具名</span><span class="row"><small>固定</small><code>codex_exec</code></span></div>
 <div><span>插件版本</span><span id="policyVersion"></span></div>
 </article>
-<details class="notes"><summary>统计与隐私说明</summary><p>调用记录按 Antigravity 主会话分组，标题来自本机的会话索引。未识别的调用单独列出。日期按任务开始时的本地时间统计。</p><p>用量页根据数量显示原值、万或亿。点击用量旁的信息按钮可查看精确值。总 Token 为输入与输出之和（输入含缓存），取自 Codex CLI 的用量事件。早期记录只有总数时，输入和输出显示「—」。账号额度百分比包含其他客户端的使用，不能直接折算为插件消耗。失败和中止的任务也可能产生用量。</p><p>用量记录包含项目文件夹名、会话标识摘要、模型、时间、档位、状态和用量，不含任务原文、计划内容或回复。仅在点击「结果」或「Prompt」时，面板才从本机加密记录中读取相应原文。项目须处于开启状态，记录在任务结束或回传后保留 7 天。</p></details></section>
+<details class="notes"><summary>统计与隐私说明</summary><p>调用记录可按时间查看，也可按 Antigravity 主会话分组，标题来自本机的会话索引。未识别的调用单独列出。日期按任务开始时的本地时间统计。</p><p>用量页根据数量显示原值、万或亿。点击用量旁的信息按钮可查看精确值。总 Token 为输入与输出之和（输入含缓存），取自 Codex CLI 的用量事件。早期记录只有总数时，输入和输出显示「—」。账号额度百分比包含其他客户端的使用，不能直接折算为插件消耗。失败和中止的任务也可能产生用量。</p><p>用量记录包含项目文件夹名、会话标识摘要、模型、时间、档位、状态和用量，不含任务原文、计划内容或回复。仅在点击「结果」或「Prompt」时，面板才从本机加密记录中读取相应原文。项目须处于开启状态，记录在任务结束或回传后保留 7 天。</p></details></section>
 
 <template id="callDetail">
   <div class="callBody">

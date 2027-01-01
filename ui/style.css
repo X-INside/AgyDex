@@ -32,7 +32,7 @@ h2{font-size:16px;font-weight:630}
 h3{font-size:13px;font-weight:600}
 small,.soft{color:var(--soft);font-size:12px}
 button,select,input,textarea{font:inherit;color:inherit}
-button,select,.row,.between,header,nav,#secondary,.filters,.picker,.taskStats,.total,.state,.sessionName,.sessionStats{display:flex;align-items:center;gap:8px;min-width:0}
+button,select,.row,.between,header,nav,.filters,.picker,.taskStats,.total,.state,.sessionName,.sessionStats{display:flex;align-items:center;gap:8px;min-width:0}
 .between,header{justify-content:space-between}
 .between,.filters{flex-wrap:wrap}
 button,select{background:var(--paper);border:1px solid var(--line);border-radius:7px;cursor:pointer;padding:5px 11px;font-size:12px;line-height:20px;justify-content:center;white-space:nowrap}
@@ -66,14 +66,27 @@ details[open]>summary>.fold,summary:hover>.fold{color:var(--accent);font-weight:
 /* Antigravity already supplies the application title and sidebar. */
 html{scroll-padding-top:64px}
 header{position:sticky;top:0;z-index:3;color:var(--soft);background:var(--paper);border-bottom:1px solid var(--line);margin:0 calc(-1 * var(--pad));padding:0 var(--pad)}
-nav,#secondary,#recentTabs{gap:clamp(16px,3.8vw,28px);color:var(--soft)}
-nav button,#recentTabs button,#quota{position:relative;padding:0;background:transparent;border:none;border-radius:0;height:53px;font-size:14px;font-weight:500}
-#secondary,#recentTabs{gap:20px}
-#secondary button,#recentTabs button{height:40px;font-size:13px}
-#secondary{margin:8px 0 19px;border-bottom:1px solid var(--line)}
-:is(nav,#recentTabs) button:is(:enabled:hover,[aria-pressed=true]),#quota:enabled:hover{color:var(--ink);background:transparent}
-:is(nav,#recentTabs) button[aria-pressed=true]{font-weight:600}
-:is(nav,#recentTabs) button[aria-pressed=true]:after{content:"";position:absolute;inset:auto 0 -1px;height:2px;background:currentColor;border-radius:3px}
+.tabStrip{gap:clamp(16px,3.8vw,28px);color:var(--soft)}
+.tabStrip button,#quota{position:relative;padding:0;background:transparent;border:none;border-radius:0;height:53px;font-size:14px;font-weight:500}
+#historyTabs{gap:20px}
+#historyTabs button{height:40px;font-size:13px}
+.tabStrip button:is(:enabled:hover,[aria-pressed=true]),#quota:enabled:hover{color:var(--ink);background:transparent}
+.tabStrip button[aria-pressed=true]{font-weight:600}
+.tabStrip button[aria-pressed=true]:after{content:"";position:absolute;inset:auto 0 -1px;height:2px;background:currentColor;border-radius:3px}
+#secondary{
+  width:fit-content;max-width:100%;gap:2px;margin:12px 0 16px;padding:3px;
+  background:var(--hover);border-radius:9px;color:var(--soft)
+}
+#secondary button{
+  flex:1 1 0;min-height:28px;padding:4px clamp(8px,3.5vw,16px);border:0;border-radius:6px;
+  font-size:13px;line-height:20px;font-weight:500;background:transparent
+}
+#secondary button:hover{color:var(--ink);background:var(--subtle)}
+#secondary button[aria-pressed=true]{
+  color:var(--ink);font-weight:600;background:light-dark(var(--paper),color-mix(in srgb,var(--ink) 16%,var(--paper)));
+  box-shadow:0 1px 3px light-dark(#0002,#0004)
+}
+#secondary button:focus-visible{outline-offset:-1px}
 .tools{gap:12px}
 #quota{gap:6px;height:34px;font-size:12px}
 #quota svg,.fold svg{width:14px;height:14px}
@@ -131,13 +144,15 @@ progress::-webkit-progress-value{background:var(--accent);border-radius:inherit}
 /* Project and time selections are private to each view. */
 #scope{margin:14px 0}
 [data-view=tasks] #scope{margin-bottom:6px}
-[data-view]:not([data-view=records]) #scope select{border-color:transparent;background-color:transparent;color:var(--soft);padding-block:3px;padding-right:18px;background-position:right center}
-[data-view]:not([data-view=records]) #scope select:hover{color:var(--ink);background-color:var(--hover)}
-[data-view]:not([data-view=records]) #scope .picker select{padding-left:20px}
-[data-view]:not([data-view=records]) #scope .picker svg{left:0;width:14px}
-[data-view=records] #scope .filters{width:100%}
-#project{field-sizing:content;max-width:min(190px,35vw)}
-#session{flex:1;min-width:120px}
+#scope select{border-color:transparent;background-color:transparent;color:var(--soft);padding:3px 18px 3px 20px;background-position:right center;field-sizing:content}
+#scope select:hover{color:var(--ink);background-color:var(--hover)}
+#scope .picker svg{display:block;left:0;width:14px}
+#scope .filters{gap:14px}
+#scope .picker{max-width:100%}
+#scope #project{max-width:min(175px,35vw)}
+#scope #session{max-width:min(215px,24vw)}
+#historyCount{white-space:nowrap}
+[data-view=tasks] #scope .filters{margin-left:auto}
 .metrics{display:grid;grid-template-columns:minmax(225px,36%) minmax(0,1fr);gap:clamp(14px,3vw,32px);padding-top:6px}
 .metrics:has(#chart[hidden]){grid-template-columns:1fr}
 .metrics:has(#chart[hidden]) .numbers{grid-template-columns:repeat(4,minmax(0,1fr))}
@@ -259,9 +274,7 @@ tr+tr .usageRatio .usageTrack>div{opacity:.65}
 }
 
 /* History, session groups and individual call details */
-#more{margin:10px 0 0 auto}
-#log{margin-top:9px;--fold:46px}
-[data-view=tasks] #log{margin:0}
+#log{--fold:46px}
 .callRow{display:grid;grid-template-columns:minmax(0,1fr) 80px 64px 14px;gap:14px;align-items:center;padding:11px 0}
 .callRow:hover,.session>summary:hover{box-shadow:0 0 0 6px var(--hover);border-radius:5px}
 .callRow .caller{display:flex;align-items:baseline;flex-wrap:wrap;gap:1px 8px}
@@ -487,8 +500,11 @@ textarea{display:block;resize:vertical;font-size:13px;line-height:1.6}
   .grid>span:nth-child(2){white-space:normal;overflow-wrap:anywhere}
   .breakdown,.diagnostics,.timeline{padding-inline:12px}
   .stepsLog li{grid-template-columns:55px minmax(0,1fr) auto;gap:6px}
-  [data-view=records] #scope .filters{display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}
-  [data-view=records] #scope :is(select,.picker){width:100%;max-width:100%;min-width:0}
+  [data-view=tasks] #historyTabs{width:100%}
+  #historyCount{margin-left:auto}
+  [data-view=tasks] #scope .filters{width:100%;gap:6px 14px}
+  [data-view=tasks] #scope .filters .picker{flex:1}
+  [data-view=tasks] #scope .filters :is(select,#project,#session){width:100%;max-width:100%;min-width:0}
   .filters select{font-size:12px}
 }
 @media(max-width:600px){
@@ -520,9 +536,8 @@ textarea{display:block;resize:vertical;font-size:13px;line-height:1.6}
   .reminders select{min-width:92px}
   .tools{gap:4px}
   #quota{gap:4px}
-  [data-view=tasks] .picker svg{display:none}
-  [data-view=tasks] #scope label.picker select{padding-left:2px}
-  #recentTabs{gap:12px}
+  [data-view=tasks] #scope .filters{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));row-gap:2px}
+  #historyTabs{gap:16px}
   .milestones{display:grid;grid-template-columns:1fr 1fr;gap:6px}
   .milestones li:not(:last-child):after{display:none}
   .grid{grid-template-columns:minmax(0,1fr) 72px var(--fold)}
@@ -532,9 +547,6 @@ textarea{display:block;resize:vertical;font-size:13px;line-height:1.6}
   .projectRow,.projectRow button{gap:6px}
   .projectRow button{font-size:12px}
   .numbers,.metrics:has(#chart[hidden]) .numbers{grid-template-columns:repeat(2,minmax(0,1fr))}
-  .picker svg{display:none}
-  .picker select{padding:5px 23px 5px 8px}
-  .filters{gap:6px}
   .timeline .between{gap:3px}
   .stepsLog li{grid-template-columns:55px minmax(0,1fr) minmax(0,75px)}
   .stepsLog li small{text-align:right}
@@ -542,8 +554,8 @@ textarea{display:block;resize:vertical;font-size:13px;line-height:1.6}
 }
 @media(max-width:440px){
   header,.tools{gap:2px}
-  nav button{font-size:13px;height:47px}
-  #secondary button,#recentTabs button{font-size:12px}
+  .tabStrip button{font-size:13px;height:47px}
+  #secondary button,#historyTabs button{font-size:12px}
   .callRow{grid-template-columns:minmax(0,1fr) 74px 14px;gap:5px}
   .callRow time{display:none}
   .callRow .caller b{font-size:13px}
@@ -562,7 +574,7 @@ textarea{display:block;resize:vertical;font-size:13px;line-height:1.6}
 }
 @media(max-width:355px){
   #quota svg{display:none}
-  nav,#secondary{gap:14px}
+  .tabStrip{gap:14px}
   #account{right:10px}
   .projectRow button{font-size:0;padding:6px 1px;gap:0}
 }

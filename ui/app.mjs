@@ -45,8 +45,8 @@ function sum(rows,fn) {
   return values.length?values.reduce((a,b)=>a+b,0):null;
 }
 let rows=[],queue=[],days=7,tab='tasks',page=0,policy,loaded=false;
-const periods={tasks:7,usage:7,records:7};
-const projects={tasks:'',usage:'',records:''};
+const periods={tasks:7,usage:7};
+const projects={tasks:'',usage:''};
 let grouped=false;
 const icon=id=>'<svg aria-hidden="true"><use href="#'+id+'"/></svg>';
 let expandOnce='';
@@ -168,25 +168,24 @@ function setTab(next,readEditor=true) {
   setQuota(false);
   if(tab!==next) closeDetails();
   tab=next;page=0;
-  const home=tab==='tasks',history=tab==='records';
+  const home=tab==='tasks';
   const admin=!(tab in periods);
   if(!admin) {
     setDays(periods[tab]);
     $('project').value=projects[tab];
   }
-  const primary=history?'tasks':tab;
-  root.querySelectorAll('[data-tab]').forEach(el=>el.setAttribute('aria-pressed',String(el.dataset.tab===primary)));
+  root.querySelectorAll('[data-tab]').forEach(el=>el.setAttribute('aria-pressed',String(el.dataset.tab===tab)));
   $('preferences').setAttribute('aria-pressed',String(admin));
   $('secondary').hidden=!admin;
   for(const id of ['access','policy','settings','usage']) $(id).hidden=tab!==id;
   $('scope').hidden=admin;
   $('clearBucket').hidden=true;
-  $('records').hidden=!home&&!history;
-  if($('records').hidden) $('log').replaceChildren();
-  if(!home) $('tasks').replaceChildren();
+  for(const id of ['records','historyTabs','sessionPicker','statusPicker']) $(id).hidden=!home;
+  if(!home) {
+    $('log').replaceChildren();
+    $('tasks').replaceChildren();
+  }
   $('active').hidden=!home||!$('tasks').childElementCount;
-  $('session').hidden=$('status').hidden=$('recordTitle').hidden=$('back').hidden=!history;
-  $('recentTabs').hidden=$('more').hidden=!home;
   root.dataset.view=tab;
   if(readEditor&&(tab==='settings'||tab==='policy')&&!editing()) loadSettings();
   if(tab==='access') readProjects();
@@ -393,14 +392,12 @@ function drawTasks() {
 function draw() {
   if(!(tab in periods)) return;
   const from=cutoff();
-  const overview=tab!=='records';
   const project=$('project').value;
-  const session=overview?'':$('session').value;
+  const session=tab==='tasks'?$('session').value:'';
   const selected=rows.filter(r=>r.start>=from&&(!project||r.project===project)&&
     (!session||(session==='unknown'?!r.session:sessionKey(r)===session)));
   if(tab==='usage') return drawTotals(selected);
-  const shown=overview?drawTasks():null;
-  drawLog(selected,overview,shown);
+  drawLog(selected,drawTasks());
   clocks();
 }
 function putTokenAmount(id,count) {
@@ -557,30 +554,33 @@ function sessionBlock(group) {
     '<span>'+group.length+' 次调用</span><small>'+number(sum(group,token))+' Token</small></div>'+disclosure('展开')+'</summary>'+
     '<div class="sessionCalls">'+table(group,false)+'</div></details>';
 }
-function drawLog(selected,overview,shown) {
-  const recent=overview&&!grouped;
+function drawLog(selected,shown) {
   // Carry expanded rows through live updates, but not into another view.
-  const layout=tab+(recent?'-recent':'');
+  const layout=grouped?'grouped':'chronological';
   const preserve=$('log').dataset.layout===layout;
   $('log').dataset.layout=layout;
-  $('recent').setAttribute('aria-pressed',String(!grouped));
+  $('chronological').setAttribute('aria-pressed',String(!grouped));
   $('grouped').setAttribute('aria-pressed',String(grouped));
-  const filter=overview?'':$('status').value;
-  const calls=selected.filter(({status})=>!filter||
+  const filter=$('status').value;
+  const matches=selected.filter(({status})=>!filter||
     (filter==='other'?!['completed','running','blocked'].includes(status):status===filter));
-  // Running tasks already have a live row on the home page.
-  const items=recent?calls.filter(r=>!shown.has(r.id)):groupSessions(calls);
-  put('recordTitle','调用记录 · '+calls.length+' 次');
-  const size=overview?5:15;
+  // The live area spans all projects. Keep the complete conversation or
+  // explicit status filter, but don't duplicate live cards in the default list.
+  const calls=grouped||filter?matches:matches.filter(r=>!shown.has(r.id));
+  const items=grouped?groupSessions(calls):calls;
+  put('historyCount',loaded?number(matches.length)+' 次调用':'');
+  $('historyCount').title=matches.length>calls.length?'其中 '+(matches.length-calls.length)+' 次已在上方显示':'';
+  const size=15;
   const pages=Math.ceil(items.length/size);
   page=Math.min(page,Math.max(pages-1,0));
-  $('pagination').hidden=pages<=1||overview;
+  $('pagination').hidden=pages<=1;
   $('prev').disabled=!page;
   $('next').disabled=page>=pages-1;
-  put('page',(page+1)+' / '+pages+' · '+calls.length+' 次调用');
-  $('log').hidden=!items.length&&calls.length>0;
+  put('page',(page+1)+' / '+pages+(grouped?' · '+items.length+' 个会话':''));
+  $('log').hidden=!items.length&&matches.length>0;
   closeDetails($('log'));
   if(!items.length) {
+    expandOnce='';
     $('log').innerHTML='<div class="empty"><svg viewBox="0 0 24 24"><path d="M3 4v16h18M8 15V9m5 6V5m5 10v-4"/></svg><h3>' +
       (!loaded?'正在读取记录…':rows.length?'没有匹配的记录':'还没有插件调用记录')+'</h3><small>'+
       (!loaded?'':rows.length?'试试切换日期或筛选条件。':'通过 /delegate-codex 发起任务后，明细会出现在这里。<br>连接检查不计入用量。')+'</small></div>';
@@ -588,7 +588,7 @@ function drawLog(selected,overview,shown) {
   }
   const open=new Map(preserve?[...$('log').querySelectorAll('details[open]')].map(el=>[el.dataset.key,el]):[]);
   const slice=items.slice(page*size,(page+1)*size);
-  const html=recent?table(slice,true):slice.map(sessionBlock).join('');
+  const html=grouped?slice.map(sessionBlock).join(''):table(slice,true);
   $('log').innerHTML=html;
   for(const detail of $('log').querySelectorAll('details')) {
     const key=detail.dataset.key;
@@ -614,6 +614,16 @@ const firstStarts=new Map();
 function watchHistory() {
   return !signal.aborted&&!document.hidden&&(tab in periods);
 }
+function sessionOptions() {
+  const select=$('session'),previous=select.value;
+  const scoped=projects.tasks?rows.filter(r=>r.project===projects.tasks):rows;
+  const options=groupSessions(scoped).map(g=>g[0]).filter(r=>r.session).map(r=>
+    new Option(sessionName(r)+' · '+r.project+' · '+r.session.slice(0,8),r.session));
+  if(scoped.some(r=>!r.session)) options.push(new Option('未识别会话（含旧记录）','unknown'));
+  select.replaceChildren(new Option('全部会话',''),...options);
+  if(options.some(o=>o.value===previous)) select.value=previous;
+  select.title=select.selectedOptions[0].text;
+}
 async function local(auto=false) {
   clearTimeout(poll);
   const seq=++request;
@@ -629,15 +639,15 @@ async function local(auto=false) {
       return;
     }
     for(const row of data.rows??data.changes) row.status=taskStatus(row.status);
-    const old=$('project').value,session=$('session').value;
+    const old=$('project').value;
     warning(data.skipped?'已跳过 '+data.skipped+' 条异常或重复记录，合计可能不完整。':'');
     const live=activityOnly(rows,data)&&data.changes.every(r=>replyStatus(r)===replyStatus(liveRows.get(r.id)));
     rows=mergeHistory(rows,data);
     liveRows.clear();
     for(const r of rows) if(r.status==='running') liveRows.set(r.id,r);
     if(live) {
-      if($('records').hidden) return;
-      if(tab==='tasks') drawTasks();
+      if(tab!=='tasks') return;
+      drawTasks();
       for(const r of data.changes) {
         const detail=$('log').querySelector('[data-call="'+r.id+'"]');
         if(!detail) continue;
@@ -663,11 +673,7 @@ async function local(auto=false) {
     $('project').replaceChildren(new Option('全部项目',''),...names.map(n=>new Option(n,n)));
     if(names.includes(old)) $('project').value=old;
     for(const view of Object.keys(projects)) if(!names.includes(projects[view])) projects[view]='';
-    const options=groupSessions(rows).map(g=>g[0]).filter(r=>r.session).map(r=>
-      new Option(sessionName(r)+' · '+r.project+' · '+r.session.slice(0,8),r.session));
-    if(rows.some(r=>!r.session)) options.push(new Option('未识别会话（含旧记录）','unknown'));
-    $('session').replaceChildren(new Option('全部会话',''),...options);
-    if(options.some(o=>o.value===session)) $('session').value=session;
+    sessionOptions();
     draw();
   } catch {if(seq===request) {stamp='';warning('无法读取本机调用记录，正在重试。');}}
   finally {
@@ -931,15 +937,11 @@ async function refresh() {
       return await Promise.all([loadSettings(),tab==='policy'&&readPolicy()]);
     }
     if(tab==='access') return await readProjects();
-    await Promise.all([local(),!editing()&&loadSettings(),tab!=='records'&&refreshQuota()]);
+    await Promise.all([local(),!editing()&&loadSettings(),refreshQuota()]);
   } finally {$('refresh').disabled=false;}
 }
 root.querySelectorAll('[data-tab]').forEach(el=>el.onclick=()=>setTab(el.dataset.tab));
 $('preferences').onclick=()=>setTab('settings');
-$('back').onclick=()=>{
-  setTab('tasks');
-  $('more').focus({preventScroll:true});
-};
 function setDays(n) {
   days=n;page=0;
   periods[tab]=n;
@@ -954,26 +956,39 @@ $('usageInfo').onclick=()=>{
   $('usageDetails').hidden=!$('usageDetails').hidden;
   $('usageInfo').setAttribute('aria-expanded',String(!$('usageDetails').hidden));
 };
-$('recent').onclick=()=>{grouped=false;draw();};
-$('grouped').onclick=()=>{grouped=true;draw();};
-$('more').onclick=()=>{
-  projects.records=projects.tasks;
-  periods.records=periods.tasks;
-  $('session').value='';
-  $('status').value='';
-  setTab('records');
-  $('back').focus({preventScroll:true});
-};
-$('prev').onclick=()=>{page--;draw();};
-$('next').onclick=()=>{page++;draw();};
+function groupHistory(next) {
+  if(grouped===next) return;
+  grouped=next;
+  page=0;
+  expandOnce=grouped?$('session').value:'';
+  draw();
+}
+$('chronological').onclick=()=>groupHistory(false);
+$('grouped').onclick=()=>groupHistory(true);
+function changePage(step) {
+  page+=step;
+  draw();
+  if($('scope').getBoundingClientRect().top<root.querySelector('header').offsetHeight)
+    $('scope').scrollIntoView({block:'start'});
+}
+$('prev').onclick=()=>changePage(-1);
+$('next').onclick=()=>changePage(1);
 $('project').onchange=()=>{
   projects[tab]=$('project').value;
-  if(tab==='records') $('session').value='';
+  if(tab==='tasks') {
+    $('session').value='';
+    sessionOptions();
+  }
   page=0;
   draw();
 };
 $('status').onchange=()=>{page=0;draw();};
-$('session').onchange=()=>{page=0;expandOnce=$('session').value;draw();};
+$('session').onchange=()=>{
+  page=0;
+  $('session').title=$('session').selectedOptions[0].text;
+  expandOnce=grouped?$('session').value:'';
+  draw();
+};
 $('measure').onchange=draw;
 $('refresh').onclick=refresh;
 
@@ -987,7 +1002,7 @@ if(handoff) {
   theme(app.getHostContext());
   reflect();
   for(const section of Object.keys(sections)) changed(section);
-  setTab(handoff.tab,false);
+  setTab(handoff.tab==='records'?'tasks':handoff.tab,false);
   updateMessage('done','已更新至 v'+version,editing()?'已保留未保存的更改。':'新版界面已加载。');
   app.onhostcontextchanged=theme;
   handoff.ready=true;

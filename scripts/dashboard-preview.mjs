@@ -14,7 +14,7 @@ function host({html,initial,previous}) {
   const panel=document.querySelector('iframe');
   const now=Date.now(),minute=60000;
   const ago=d=>{const date=new Date(now);date.setDate(date.getDate()-d);return +date;};
-  const session=i=>String(i).padStart(64,'0');
+  const session=i=>String(i).padStart(16,'0');
   function row(i,title,project,day,input,output,status='completed',group=i) {
     const start=ago(day)-(i*minute);
     const running=status==='running',bad=status==='warning'||status==='command_failed';
@@ -167,10 +167,6 @@ try {
   const click=sel=>loc(sel).first().click();
   const choose=(sel,val)=>loc(sel).selectOption(val);
   const go=async tab=>{
-    if(tab==='records'){
-      await click('[data-tab=tasks]');
-      return click('#more');
-    }
     if(!await loc('[data-tab='+tab+']').isVisible())await click('#preferences');
     await click('[data-tab='+tab+']');
   };
@@ -178,7 +174,7 @@ try {
   async function checkUsageView(){
     assert.ok(await loc('#usage').isVisible());
     assert.ok(await loc('#scope .filters').isVisible());
-    for(const id of ['recentTabs','records','more','back','session','status']){
+    for(const id of ['historyTabs','records','session','status']){
       assert.equal(await loc('#'+id).isVisible(),false,id+' visible on Usage');
     }
     assert.equal(await loc('#log [data-call]').count(),0);
@@ -210,7 +206,10 @@ try {
   await loc('#tasks summary').waitFor();
   assert.deepEqual(await loc('header nav button').allTextContents(),['任务','用量','设置']);
   assert.equal(await loc('#usage').isVisible(),false);
-  assert.equal(await loc('#log .callRow').count(),5);
+  assert.equal(await loc('#log .callRow').count(),7);
+  assert.equal(await loc('#more,#back,#recordTitle').count(),0);
+  assert.equal(await loc('#historyCount').innerText(),'8 次调用');
+  assert.ok(await loc('#session').isVisible()&&await loc('#status').isVisible());
   assert.equal(await loc('#log .state.running').count(),0);
   assert.match(await loc('.taskMeta').innerText(),/AgyDex · gpt-6.3-astra · MAX/);
   await shot('first-load');
@@ -294,7 +293,7 @@ try {
   await click('#tasks summary b');
   await livePane('progress').locator('.commentary').waitFor();
   assert.equal(await loc('[data-tab=tasks]').getAttribute('aria-pressed'),'true');
-  assert.equal(await loc('#back').isVisible(),false);
+  assert.equal(await loc('#dashboard').getAttribute('data-view'),'tasks');
   assert.equal(await loc('#tasks summary button').count(),0);
   assert.deepEqual(await live.locator('.switch button').allTextContents(),['进展','时间线','结果','Prompt','明细']);
   await shot('live-card');
@@ -324,6 +323,7 @@ try {
   await click('#refresh');
   await loc('#refresh:enabled').waitFor();
   await click('#grouped');
+  assert.equal(await loc('#historyCount').innerText(),'8 次调用');
   const sameSession=loc('#log .session').filter({hasText:'AgyDex · Hot Update'});
   await sameSession.locator(':scope>summary').click();
   await sameSession.locator('[data-call]>summary').click();
@@ -333,7 +333,11 @@ try {
   assert.equal(ids.length,new Set(ids).size);
   assert.match(await livePane('instruction').innerText(),/原始指令 a0000001/);
   assert.deepEqual(await reads(),[...baseline,'instruction']);
-  await click('#recent');
+  await click('#chronological');
+  await choose('#status','running');
+  assert.equal(await loc('#log .callRow .state.running').count(),1);
+  assert.equal(await loc('#historyCount').innerText(),'1 次调用');
+  await choose('#status','');
   await live.locator('summary').press('Space');
   await live.locator('.callBody').waitFor({state:'hidden'});
   await live.locator('summary').press('Enter');
@@ -349,9 +353,10 @@ try {
   await livePane('progress').waitFor();
   assert.equal(await loc('#project').inputValue(),'Checkout');
   assert.equal(await loc('#period').inputValue(),'30');
-  await click('#more');
-  assert.equal(await loc('#project').inputValue(),'Checkout');
-  await click('#back');
+  assert.equal(await loc('#session option').count(),2);
+  await choose('#session','0000000000000024');
+  assert.equal(await loc('#log .callRow').count(),2);
+  await choose('#status','completed');
   await go('usage');
   await checkUsageView();
   assert.equal(await loc('#project').inputValue(),'');
@@ -366,31 +371,35 @@ try {
   await go('tasks');
   assert.deepEqual(await loc('.callRow .state').allTextContents(),['已完成','已完成']);
   assert.equal(await loc('#review').count(),0);
-  await click('#more');
+  assert.equal(await loc('#session').inputValue(),'0000000000000024');
+  assert.equal(await loc('#status').inputValue(),'completed');
+  await choose('#session','');
+  await click('#grouped');
   assert.equal(await loc('#project').inputValue(),'Checkout');
   assert.equal(await loc('#period').inputValue(),'30');
   await choose('#status','other');
-  assert.equal(await loc('[data-call]').count(),0);
+  assert.equal(await loc('#log [data-call]').count(),0);
   await choose('#status','completed');
-  assert.equal(await loc('[data-call]').count(),2);
-  assert.equal(await loc('[data-call][open]').count(),0);
+  assert.equal(await loc('#log [data-call]').count(),2);
+  assert.equal(await loc('#log [data-call][open]').count(),0);
   assert.equal(await loc('.session>summary>.fold').first().innerText(),'展开');
   await click('.session>summary');
   assert.equal(await loc('.session>summary>.fold').first().innerText(),'收起');
-  assert.equal(await loc('[data-call]>summary>.fold').first().innerText(),'详情');
-  await click('[data-call]>summary');
-  assert.equal(await loc('[data-call]>summary>.fold').first().innerText(),'收起');
-  assert.equal(await loc('[data-call][open]').count(),1);
-  await click('[data-call][open] button[aria-controls$="-facts"]');
-  assert.match(await loc('[data-call][open] .breakdown').innerText(),/主线程 · 续接/);
-  assert.match(await loc('[data-call][open] .callStats').innerText(),/非零退出 1/);
-  await click('[data-call][open] button[aria-controls$="-steps"]');
+  assert.equal(await loc('#log [data-call]>summary>.fold').first().innerText(),'详情');
+  await click('#log [data-call]>summary');
+  assert.equal(await loc('#log [data-call]>summary>.fold').first().innerText(),'收起');
+  assert.equal(await loc('#log [data-call][open]').count(),1);
+  await click('#log [data-call][open] button[aria-controls$="-facts"]');
+  assert.match(await loc('#log [data-call][open] .breakdown').innerText(),/主线程 · 续接/);
+  assert.match(await loc('#log [data-call][open] .callStats').innerText(),/非零退出 1/);
+  await click('#log [data-call][open] button[aria-controls$="-steps"]');
   await loc('.milestones').first().waitFor();
-  assert.match(await loc('[data-call][open] .stepsLog .problem').innerText(),/退出码 1/);
-  assert.match(await loc('[data-call][open] .stepsLog li:last-child').innerText(),/已完成/);
+  assert.match(await loc('#log [data-call][open] .stepsLog .problem').innerText(),/退出码 1/);
+  assert.match(await loc('#log [data-call][open] .stepsLog li:last-child').innerText(),/已完成/);
   await shot('command-details');
-  await click('#back');
-  assert.equal(await loc('[data-call][open]').count(),0);
+  await click('#chronological');
+  await choose('#status','');
+  assert.equal(await loc('#log [data-call][open]').count(),0);
   assert.equal(await loc('[data-tab=tasks]').getAttribute('aria-pressed'),'true');
   assert.equal(await loc('#period').inputValue(),'30');
   await choose('#project','');
@@ -400,7 +409,7 @@ try {
   await click('[data-alias]');
   await loc('#aliasDialog').waitFor();
   await click('#aliasCancel');
-  await click('#recent');
+  await click('#chronological');
   await go('usage');
   await checkUsageView();
   assert.equal(await loc('#project').inputValue(),'Checkout');
@@ -446,9 +455,22 @@ try {
   for(const theme of ['light','dark']){
     await page.evaluate(t=>window.fixture.theme(t),theme);
     await loc('html[data-theme="'+theme+'"]').waitFor();
-    for(const tab of ['tasks','usage','records','access','settings','policy']){
+    for(const tab of ['tasks','usage','by-session','access','settings','policy']){
       await setWidth(1024);
-      await go(tab);
+      await go(tab==='by-session'?'tasks':tab);
+      if(['access','policy','settings'].includes(tab)){
+        const selected=loc('#secondary [aria-pressed=true]');
+        assert.equal(await selected.getAttribute('aria-controls'),tab);
+        assert.ok(await loc('#'+tab).isVisible());
+        assert.ok(await selected.evaluate(button=>{
+          const track=button.parentElement;
+          return getComputedStyle(button,'::after').content==='none'&&
+            getComputedStyle(button).backgroundColor!==getComputedStyle(track).backgroundColor&&
+            parseFloat(getComputedStyle(track).borderRadius)>0&&track.offsetHeight<40;
+        }));
+        assert.ok(await loc('#preferences').evaluate(button=>getComputedStyle(button,'::after').content!=='none'));
+      }
+      if(tab==='tasks')await click('#chronological');
       if(tab==='usage')await checkUsageView();
       if(tab==='access')await loc('.projectRow').first().waitFor();
       if(tab==='policy'){
@@ -459,13 +481,14 @@ try {
         await page.mouse.move(0,0);
         await loc('.environment').screenshot({path:output+'/environment-'+theme+'.png'});
       }
-      if(tab==='records'){
+      if(tab==='by-session'){
+        await click('#grouped');
         await choose('#project','');
         await choose('#status','blocked');
-        assert.equal(await loc('[data-call]').count(),1);
-        assert.equal(await loc('[data-call] .state').first().textContent(),'任务受阻');
+        assert.equal(await loc('#log [data-call]').count(),1);
+        assert.equal(await loc('#log [data-call] .state').first().textContent(),'任务受阻');
         await choose('#status','other');
-        assert.equal(await loc('[data-call]').count(),1);
+        assert.equal(await loc('#log [data-call]').count(),1);
         await choose('#status','');
         const session=loc('.session').filter({hasText:'验证任务热更新'});
         const summary=session.locator(':scope>summary');
@@ -506,6 +529,9 @@ try {
       }
     }
   }
+  await go('tasks');
+  await click('#chronological');
+  await go('policy');
   await check('settings navigation');
   await go('access');
   await click('.projectRow button');
@@ -739,6 +765,37 @@ try {
     await check('prompt bars '+width);
     if(width===400)await shot('usage-analysis-narrow');
   }
+  await go('tasks');
+  assert.equal(await loc('#log .callRow').count(),15);
+  assert.equal(await loc('#historyCount').innerText(),'25 次调用');
+  assert.equal(await loc('#page').innerText(),'1 / 2');
+  await setWidth(1136);
+  await shot('tasks-history');
+  await click('#next');
+  assert.equal(await loc('#log .callRow').count(),10);
+  assert.equal(await loc('#page').innerText(),'2 / 2');
+  await click('#grouped');
+  assert.equal(await loc('#log .session').count(),15);
+  await click('#next');
+  assert.equal(await loc('#log .session').count(),10);
+  await click('#prev');
+  assert.equal(await loc('#log .session').count(),15);
+  await choose('#session','0000000000000025');
+  assert.equal(await loc('#log .session[open]').count(),1);
+  assert.equal(await loc('#pagination').isVisible(),false);
+  await setWidth(320);
+  await check('filtered session 320');
+  await choose('#project','AgyDex');
+  assert.equal(await loc('#session').inputValue(),'');
+  await choose('#project','');
+  await click('#chronological');
+  await setWidth(400);
+  await shot('tasks-history-narrow');
+  await go('policy');
+  await page.mouse.move(0,0);
+  const heading=await loc('#policy h2').first().boundingBox();
+  await page.screenshot({path:output+'/settings-segments.png',clip:{x:0,y:0,width:400,height:Math.ceil(heading.y+heading.height+14)}});
+  await go('usage');
   assert.deepEqual(await reads(),readsBeforePaging);
   await page.evaluate(()=>{window.fixture.quota({limits:[]});window.fixture.load([]);});
   await click('#refresh');
@@ -786,7 +843,7 @@ try {
     await go('usage');
     await checkUsageView();
     await go('tasks');
-    assert.equal(await loc('#log .callRow').count(),5);
+    assert.equal(await loc('#log .callRow').count(),7);
     await live.locator('summary').click();
     await liveTab('steps').click();
     await page.evaluate(()=>window.fixture.queue('resource','AgyDex'));

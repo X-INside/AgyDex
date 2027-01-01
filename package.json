@@ -1,6 +1,6 @@
 {
   "name": "agydex",
-  "version": "1.0.2027010202",
+  "version": "1.0.2027010203",
   "private": true,
   "license": "MIT",
   "description": "Delegate tasks from Antigravity to the local Codex CLI over MCP.",
